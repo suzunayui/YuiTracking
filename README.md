@@ -6,12 +6,12 @@ WebカメラでVRMアバターの顔・目線・上半身・手・指を動か�
 
 正式な公開版は [Releases](https://github.com/suzunayui/YuiTracking/releases) からダウンロードできます。
 
-2026年11月7日時点の公開版：
+2026年11月8日時点の公開版：
 
 | OS | バージョン | ダウンロード |
 | --- | --- | --- |
-| Windows 11／x64 | 2026.1107.1 | [Windows用インストーラー](https://github.com/suzunayui/YuiTracking/releases/download/v2026.1107.1/YuiTracking-Setup-2026.1107.1-x64.exe) |
-| Mac／Apple Silicon | 2026.1107.1 | [Mac用DMG](https://github.com/suzunayui/YuiTracking/releases/download/v2026.1107.1/YuiTracking-2026.1107.1-arm64.dmg) |
+| Windows 11／x64 | 2026.1108.1 | [Windows用インストーラー](https://github.com/suzunayui/YuiTracking/releases/download/v2026.1108.1/YuiTracking-Setup-2026.1108.1-x64.exe) |
+| Mac／Apple Silicon | 2026.1108.1 | [Mac用DMG](https://github.com/suzunayui/YuiTracking/releases/download/v2026.1108.1/YuiTracking-2026.1108.1-arm64.dmg) |
 
 OSごとに更新内容が異なるため、Windows版とMac版のバージョンが違う場合があります。Intel Mac向けの配布ファイルはありません。
 
@@ -20,7 +20,7 @@ OSごとに更新内容が異なるため、Windows版とMac版のバージョ�
 1. Windowsではインストーラーを実行します。MacではDMGを開き、YuiTrackingをアプリケーションフォルダーへコピーします。
 2. 起動して「VRMを開く」でVRM 0.x／1.0ファイルを選びます。同梱の女の子・男の子・ロボットでも試せます。
 3. Webカメラを選び、「カメラを開始」を押します。カメラはアプリ起動時には自動で開始しません。
-4. 正面を向いて目を開け、カメラを見てキャリブレーションします。開始後に一度、自動調整も行います。
+4. 口を閉じて正面を向き、目を開けてカメラを見てキャリブレーションします。開始後に一度、自動調整も行います。
 5. 必要に応じて右のパネルで感度・滑らかさを調整し、OBSへ出力します。
 
 Windows版は現在のユーザー用にインストールされます。WebView2 Runtimeがない場合は、インストーラーでの取得にインターネット接続が必要です。現在のWindows配布ファイルにはコード署名を付けていません。Mac版はアドホック署名で、Developer ID署名・Apple公証は付けていません。
