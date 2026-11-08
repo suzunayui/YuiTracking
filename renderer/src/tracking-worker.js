@@ -1,5 +1,8 @@
 import {FaceLandmarker,HandLandmarker,PoseLandmarker,FilesetResolver} from '@mediapipe/tasks-vision';
 import {createRecognitionBackend} from './recognition-backend.js';
+import {HandDetectionSchedule} from './hand-detection-schedule.js';
+const noHands={landmarks:[],worldLandmarks:[],handedness:[]};
+const handSchedule=new HandDetectionSchedule();
 let face,hands,pose,lastPose=0;
 self.onmessage=async({data})=>{
  try{
@@ -13,7 +16,9 @@ self.onmessage=async({data})=>{
    self.postMessage({type:'ready',delegate:backend.delegate,renderer:backend.renderer});
   }else if(data.type==='frame'){
    const started=performance.now();
-   const result={type:'result',time:data.time,generation:data.generation,face:face.detectForVideo(data.bitmap,data.time),hands:data.detectHands===false?{landmarks:[],worldLandmarks:[],handedness:[]}:hands.detectForVideo(data.bitmap,data.time)};
+   const result={type:'result',time:data.time,generation:data.generation,face:face.detectForVideo(data.bitmap,data.time),hands:noHands,handsRan:false};
+   if(data.detectHands===false)handSchedule.reset();
+   else if(handSchedule.shouldDetect()){result.hands=hands.detectForVideo(data.bitmap,data.time);result.handsRan=true;handSchedule.record(result.hands.landmarks.length);}
    // Every second camera frame at 30fps, about 15 times a second: enough for a smooth side tilt.
    if(data.time-lastPose>=60){lastPose=data.time;result.pose=pose.detectForVideo(data.bitmap,data.time);}
    result.duration=performance.now()-started;self.postMessage(result);

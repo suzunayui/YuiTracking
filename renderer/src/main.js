@@ -179,7 +179,7 @@ let framePending=false,loadVersion=0;
 const AVATAR_SETTLE_MS=1000;
 let avatarHidden=true,avatarRevealAt=null,thumbnailPending=false;
 let sharedFramePixels=null;
-let perfLast=0,perfFrames=0,perfSent=0,perfDetect=0,perfCapture=0,perfAck=0,perfPendingAt=0;
+let perfLast=0,perfFrames=0,perfSent=0,perfDetect=0,perfCapture=0,perfAck=0,perfPendingAt=0,perfDetectSum=0,perfDetectCount=0,perfHandRuns=0,perfHandRunSum=0;
 const perfStats={renderFps:0,frameFps:0,detectMs:0,captureMs:0,ackMs:0};
 const capture=new FrameCapture(renderer,W,H);
 // Only this WebGL canvas is ever copied to the outbound frame buffer. The input
@@ -272,7 +272,7 @@ async function ensureTasks(){
   trackingWorker.onmessage=({data})=>{
    if(data.type==='ready'){post('recognitionReady',{delegate:data.delegate,renderer:data.renderer});resolve();return;}
    if(data.type==='error'){fail(new Error(data.message));return;}
-   workerBusy=false;perfDetect=Math.max(perfDetect,data.duration);
+   workerBusy=false;perfDetect=Math.max(perfDetect,data.duration);perfDetectSum+=data.duration;perfDetectCount++;if(data.handsRan){perfHandRuns++;perfHandRunSum+=data.duration;}
    if(!tracking||data.generation!==trackingGeneration)return;
    const receivedAt=performance.now();
    if(lastTrackingReceived)trackingGapMs=Math.max(trackingGapMs,receivedAt-lastTrackingReceived);
@@ -603,9 +603,9 @@ function loop(now){
  perfFrames++;
  if(now-perfLast>=3000){
   const seconds=(now-perfLast)/1000;
-  Object.assign(perfStats,{renderFps:perfFrames/seconds,frameFps:perfSent/seconds,detectMs:perfDetect,captureMs:perfCapture,ackMs:perfAck,trackingFps:trackingResults/seconds,trackingGapMs,trackingLatencyMs});
+  Object.assign(perfStats,{renderFps:perfFrames/seconds,frameFps:perfSent/seconds,detectMs:perfDetect,detectAvgMs:perfDetectCount?perfDetectSum/perfDetectCount:0,handDetectFps:perfHandRuns/seconds,detectWithHandsMs:perfHandRuns?perfHandRunSum/perfHandRuns:0,detectWithoutHandsMs:perfDetectCount>perfHandRuns?(perfDetectSum-perfHandRunSum)/(perfDetectCount-perfHandRuns):0,captureMs:perfCapture,ackMs:perfAck,trackingFps:trackingResults/seconds,trackingGapMs,trackingLatencyMs});
   if(output)post('performance',perfStats);
-  perfLast=now;perfFrames=perfSent=perfDetect=perfCapture=perfAck=0;trackingGapMs=trackingLatencyMs=trackingResults=0;
+  perfLast=now;perfFrames=perfSent=perfDetect=perfCapture=perfAck=perfDetectSum=perfDetectCount=perfHandRuns=perfHandRunSum=0;trackingGapMs=trackingLatencyMs=trackingResults=0;
  }
 }
 window.chrome?.webview?.addEventListener('sharedbufferreceived',e=>{
