@@ -14,7 +14,7 @@
     "package:win": "npm run prepare:renderer && electron-builder --win --x64"
   },
   "devDependencies": {
-    "electron": "44.5.1",
+    "electron": "44.10.2",
     "electron-builder": "26.15.3"
   },
   "build": {
