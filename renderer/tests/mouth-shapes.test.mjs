@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mouthShapes} from '../src/mouth-shapes.js';
+import {mouthShapes,mouthRest,MOUTH_REST_LIMITS} from '../src/mouth-shapes.js';
 test('open, stretched and rounded mouths drive all five VRM vowels',()=>{
  const a=mouthShapes({jawOpen:.4});assert.ok(a.aa>0&&a.ih===0&&a.oh===0);
  const i=mouthShapes({jawOpen:.08,mouthStretchLeft:.8,mouthStretchRight:.8});assert.ok(i.ih>i.ee&&i.aa===0);
@@ -42,4 +42,34 @@ test('visible lip separation drives the mouth even when the jaw score stays low'
  const points=[];points[61]={x:.4,y:.5};points[291]={x:.6,y:.5};points[13]={x:.5,y:.47};points[14]={x:.5,y:.53};
  assert.ok(mouthShapes({jawOpen:.01},1.8,points,1).aa>.9);
  points[14]=points[13];assert.equal(mouthShapes({jawOpen:.01},1.8,points,1).aa,0);
+});
+test('a closed mouth that still reads slightly open stays closed after calibration',()=>{
+ // Lips that never touch: gap/width 0.08 and a resting jaw score of 0.05.
+ const points=[];points[61]={x:.4,y:.5};points[291]={x:.6,y:.5};points[13]={x:.5,y:.492};points[14]={x:.5,y:.508};
+ const resting={jawOpen:.05};
+ assert.ok(mouthShapes(resting,1.8,points,1).aa>.1,'Without calibration the mouth looks open');
+ const rest=mouthRest(resting,points,1);
+ assert.equal(rest.jaw,.05);assert.ok(Math.abs(rest.gap-.08)<1e-9);
+ assert.equal(mouthShapes(resting,1.8,points,1,rest).aa,0);
+ // Speaking still opens the mouth by the same amount above the calibrated rest.
+ const open=points.slice();open[13]={x:.5,y:.47};open[14]={x:.5,y:.53};
+ assert.ok(mouthShapes({jawOpen:.3},1.8,open,1,rest).aa>.5);
+});
+test('resting pucker and stretch scores stop showing as U or I after calibration',()=>{
+ // Recorded case: jaw and lip gap at rest, but pucker/funnel/stretch high enough to show a U shape.
+ const resting={jawOpen:.03,mouthPucker:.45,mouthFunnel:.3,mouthStretchLeft:.35,mouthStretchRight:.35};
+ const before=Object.values(mouthShapes(resting,1.8)).reduce((a,b)=>a+b,0);
+ assert.ok(before>.15,'Uncalibrated, the closed mouth shows a shape: '+before);
+ const rest=mouthRest(resting);
+ assert.deepEqual(Object.values(mouthShapes(resting,1.8,null,16/9,rest)),[0,0,0,0,0]);
+ // A real pucker above the resting value still shows U.
+ const u=mouthShapes({...resting,mouthPucker:.95},1.8,null,16/9,rest);
+ assert.ok(u.ou>.5,'Puckering still shows U: '+u.ou);
+});
+test('calibrating mid-sentence cannot hide most of the mouth range',()=>{
+ const points=[];points[61]={x:.4,y:.5};points[291]={x:.6,y:.5};points[13]={x:.5,y:.45};points[14]={x:.5,y:.55};
+ const rest=mouthRest({jawOpen:.6},points,1);
+ assert.equal(rest.jaw,MOUTH_REST_LIMITS.jaw);assert.equal(rest.gap,MOUTH_REST_LIMITS.gap);
+ assert.ok(mouthShapes({jawOpen:.6},1.8,points,1,rest).aa>.5,'A wide-open mouth still shows after a bad calibration');
+ assert.deepEqual(mouthRest({}),{jaw:0,gap:0,pucker:0,funnel:0,stretch:0});
 });

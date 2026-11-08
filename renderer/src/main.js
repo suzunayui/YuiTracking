@@ -13,7 +13,7 @@ import {fingerBones,palmBasis,fingerSegments,captureHandRest,shoulderWristTarget
 import {LandmarkFilter,handFilterOptions} from './landmark-filter.js';
 import {BodyStabilizer} from './body-stabilizer.js';
 import {AutoCalibration} from './auto-calibration.js';
-import {mouthShapes} from './mouth-shapes.js';
+import {mouthShapes,mouthRest,lipGap} from './mouth-shapes.js';
 import {RotationStabilizer} from './rotation-stabilizer.js';
 import {BodyLean,scaledBodyLean} from './body-lean.js';
 import {TrackingPresence} from './tracking-presence.js';
@@ -143,7 +143,12 @@ let springStrength=1,chestSpringStrength=1,springControl=null;
 let smoothing=.65,sensitivity=1,bodyStrength=1,forwardLeanStrength=1,backwardLeanStrength=1,sideTiltStrength=1,handTracking=true,mouthOpenStrength=1,mouthSensitivity=1.8,tracking=false,video,stream,initializing=false;
 let latestFace=null,latestHands=null,frameNumber=0,lastVideoTime=-1,lastDetect=0,lastRender=0;
 let calibration=new THREE.Quaternion(),rawHead=new THREE.Quaternion(),haveFace=false;
-let blinkBaseline={left:0,right:0};
+let blinkBaseline={left:0,right:0},mouthBaseline={},mouthSamples=[];
+// min / median / max of one column of the mouth samples, rounded for the log.
+function mouthSpread(column){
+ const v=mouthSamples.map(s=>s[column]).sort((a,b)=>a-b);
+ return v.length?[v[0],v[v.length>>1],v[v.length-1]].map(x=>Math.round(x*1000)/1000):[];
+}
 const eyeGaze=new EyeGaze();let gazeMode='tracking',gazeStrength=1,gazeRange=1,nearZoomStrength=0,farZoomStrength=0,zoomCenterX=0,zoomCenterY=0;
 const autoCalibration=new AutoCalibration();
 const bodyTilt=new BodyTilt();
@@ -326,7 +331,7 @@ async function startTracking(deviceId,cameraLabel,singleNativeCamera=false){
   await video.play(); await listCameras();
   const input=track.getSettings();post('cameraInput',{label:track.label,deviceId:input.deviceId,width:input.width??video.videoWidth,height:input.height??video.videoHeight,fps:input.frameRate??0});
   track.onended=()=>{stopTracking();status('カメラが切断されました。待機ポーズに戻ります。');};
-  lastHandDetection=-1;lastTrackingReceived=0;trackingGapMs=trackingLatencyMs=trackingResults=0;tracking=true;restartRenderLoop();scheduleDetection();lastVideoTime=-1;lastPoseDetect=0;bodyNeutral=null;bodyLean.reset();trackingPresence.reset();resetArmTransitions();calibration.identity();eyeGaze.reset();distanceZoom.reset();blinkBaseline={left:0,right:0};autoCalibration.start(performance.now());post('tracking',{active:true});status('正面を向いてカメラを見てください。顔の検出が安定すると一度だけ自動でキャリブレーションします。');
+  lastHandDetection=-1;lastTrackingReceived=0;trackingGapMs=trackingLatencyMs=trackingResults=0;tracking=true;restartRenderLoop();scheduleDetection();lastVideoTime=-1;lastPoseDetect=0;bodyNeutral=null;bodyLean.reset();trackingPresence.reset();resetArmTransitions();calibration.identity();eyeGaze.reset();distanceZoom.reset();blinkBaseline={left:0,right:0};mouthBaseline={};autoCalibration.start(performance.now());post('tracking',{active:true});status('口を閉じて正面を向き、カメラを見てください。顔の検出が安定すると一度だけ自動でキャリブレーションします。');
  }catch(e){stopTracking();post('error',{text:'カメラを開始できません：'+stage+' / '+e.name+(e.constraint?' ('+e.constraint+')':'')+'：'+e.message});}
  finally{initializing=false;}
 }
@@ -364,10 +369,11 @@ function calibrateFace(automatic=false){
     for(const filter of elbowFilters)filter.reset();
     const weights=Object.fromEntries((latestFace.result.faceBlendshapes?.[0]?.categories??[]).map(c=>[c.categoryName,c.score]));
     blinkBaseline={left:clamp(weights.eyeBlinkLeft??0,0,.95),right:clamp(weights.eyeBlinkRight??0,0,.95)};
+    mouthBaseline=mouthRest(weights,latestFace.result.faceLandmarks?.[0],video?.videoWidth&&video?.videoHeight?video.videoWidth/video.videoHeight:16/9);
     eyeGaze.calibrate(latestFace.result.faceLandmarks?.[0],weights,video?.videoWidth&&video?.videoHeight?video.videoWidth/video.videoHeight:16/9);
     if(vrm){vrm.expressionManager?.setValue('blinkLeft',0);vrm.expressionManager?.setValue('blinkRight',0);}
     else eyes.forEach(eye=>eye.scale.y=1);
-    status((automatic?'自動キャリブレーション完了。':'')+'正面位置・目の開き具合・目線・上半身の基準を調整しました。',true);
+    status((automatic?'自動キャリブレーション完了。':'')+'正面位置・目と口の開き具合・目線・上半身の基準を調整しました。',true);
     return true;
  }
  if(!automatic)status('顔が検出されてからキャリブレーションしてください。');
@@ -526,16 +532,21 @@ function animate(now,dt){
  if(vrm){
   if(!bodyFromHead&&headNode)headNode.quaternion.slerp(target,alpha);
   const expr=vrm.expressionManager;
-  const vowels=mouthShapes(weights,mouthSensitivity,face?.faceLandmarks?.[0],video?.videoWidth&&video?.videoHeight?video.videoWidth/video.videoHeight:16/9);
+  const mouthAspect=video?.videoWidth&&video?.videoHeight?video.videoWidth/video.videoHeight:16/9;
+  const vowels=mouthShapes(weights,mouthSensitivity,face?.faceLandmarks?.[0],mouthAspect,mouthBaseline);
+  // Diagnostics for tuning: raw jaw score, lip gap and the resulting mouth amount, reported every 3 s.
+  if(face)mouthSamples.push([weights.jawOpen??0,lipGap(face.faceLandmarks?.[0],mouthAspect)??-1,Object.values(vowels).reduce((a,b)=>a+b,0),weights.mouthPucker??0,weights.mouthFunnel??0,((weights.mouthStretchLeft??0)+(weights.mouthStretchRight??0))/2]);
   for(const [name,value]of Object.entries({blinkLeft,blinkRight,...vowels,happy:((weights.mouthSmileLeft??0)+(weights.mouthSmileRight??0))*.5})){
    if(expr){
-    const expressionAlpha=name.startsWith('blink')?1-Math.exp(-45*dt):1;
+    // Blinks follow fast; mouth shapes get a 40 ms time constant so frame-to-frame score noise
+    // does not flicker the lips, while speech still follows within about two camera frames.
+    const expressionAlpha=name.startsWith('blink')?1-Math.exp(-45*dt):name==='happy'?1:1-Math.exp(-dt/.04);
     expr.setValue(name,THREE.MathUtils.lerp(expr.getValue(name)??0,value,expressionAlpha));
    }
   }
  }else if(head){
   if(!bodyFromHead)head.quaternion.slerp(target,alpha);eyes.forEach((eye,i)=>eye.scale.y=1-clamp(i?blinkRight:blinkLeft,0,.93));
-  const amount=Object.values(mouthShapes(weights,mouthSensitivity)).reduce((sum,value)=>sum+value,0);
+  const amount=Object.values(mouthShapes(weights,mouthSensitivity,null,16/9,mouthBaseline)).reduce((sum,value)=>sum+value,0);
   head.getObjectByName('mouth').scale.y=1+(8/1.4)*mouthOpenStrength*amount;
  }
  const hands=!away&&safeTracking(latestHands,now)?latestHands.result:null;
@@ -604,7 +615,9 @@ function loop(now){
  if(now-perfLast>=3000){
   const seconds=(now-perfLast)/1000;
   Object.assign(perfStats,{renderFps:perfFrames/seconds,frameFps:perfSent/seconds,detectMs:perfDetect,detectAvgMs:perfDetectCount?perfDetectSum/perfDetectCount:0,handDetectFps:perfHandRuns/seconds,detectWithHandsMs:perfHandRuns?perfHandRunSum/perfHandRuns:0,detectWithoutHandsMs:perfDetectCount>perfHandRuns?(perfDetectSum-perfHandRunSum)/(perfDetectCount-perfHandRuns):0,captureMs:perfCapture,ackMs:perfAck,trackingFps:trackingResults/seconds,trackingGapMs,trackingLatencyMs});
-  if(output)post('performance',perfStats);
+  if(mouthSamples.length)Object.assign(perfStats,{mouthRest:mouthBaseline,mouthJaw:mouthSpread(0),mouthGap:mouthSpread(1),mouthAmount:mouthSpread(2),mouthPucker:mouthSpread(3),mouthFunnel:mouthSpread(4),mouthStretch:mouthSpread(5)});
+  mouthSamples=[];
+  if(output||tracking)post('performance',perfStats);
   perfLast=now;perfFrames=perfSent=perfDetect=perfCapture=perfAck=perfDetectSum=perfDetectCount=perfHandRuns=perfHandRunSum=0;trackingGapMs=trackingLatencyMs=trackingResults=0;
  }
 }

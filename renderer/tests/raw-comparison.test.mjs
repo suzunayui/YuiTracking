@@ -24,7 +24,7 @@ function fixture(smoothing=0){
  const context={bodyTilt:new BodyTilt(),scaledBodyTilt,shoulderRoll,sideTiltStrength:0,updateDistanceFraming(){},eyeGaze:new EyeGaze(),applyVrmGaze,camera:new THREE.PerspectiveCamera(),gazeMode:"tracking",gazeStrength:1,gazeRange:1,THREE,clamp,applyBodyTurn,handSmoothingAlpha,sensitivity:1,bodyStrength:1,forwardLeanStrength:1,backwardLeanStrength:1,scaledBodyLean,wristDepthFilters:{left:{reset(){}},right:{reset(){}}},handTransitions:{left:transition,right:transition},elbowTransitions:{left:transition,right:transition},trackingPresence:{isAway:()=>false},smoothing,bodyFromHead:false,bodyLeanEnabled:true,bodyLean:{value:0,update(){}},linkedBodyRotation,headRotationInRoot,applyLinkedHeadRotation,smoothingAlpha,latestPose:{result:{worldLandmarks:[[]]},time:0},latestFace:null,latestHands:null,
   safeTracking:value=>!!value,bodyPose:()=>body,relativeBodyPose,bodyNeutral:null,bodyStabilizer:{update:value=>value},avatarBodyRotation,avatarHeadRotation,
   headStabilizer:{value:head},bone:name=>nodes[name],mouthShapes:()=>({aa:0}),mouthSensitivity:1,mouthOpenStrength:1,
-  blinkBaseline:{left:0,right:0},calibratedBlink:value=>value,
+  blinkBaseline:{left:0,right:0},mouthBaseline:{jaw:0,gap:0},mouthSamples:[],lipGap:()=>null,calibratedBlink:value=>value,
   video:null,mouthMorphBinds:[],rigHand(){},demo:null,
   vrm:{humanoid:{normalizedHumanBonesRoot:root,update(){rigUpdates++;order.push('rig');}},
    expressionManager:{getValue:()=>0,setValue(){},update(){expressionUpdates++;order.push('expression');}},springBoneManager:{update(dt){assert.ok(dt>=0&&dt<=1/30);springUpdates++;order.push('spring');}},materials:[],
