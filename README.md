@@ -2,9 +2,13 @@
 
 WebカメラでVRMアバターの顔・目線・上半身・手・指を動かし、OBSへ映像を出力するWindows・Mac向けのトラッキングアプリです。認識は端末内で行います。
 
+**Windows版は [Microsoft Store](https://apps.microsoft.com/detail/9N5SV0WQDD07) からインストールできます。**
+
 ## ダウンロード
 
-正式な公開版は [Releases](https://github.com/suzunayui/YuiTracking/releases) からダウンロードできます。
+Windows版は [Microsoft Store](https://apps.microsoft.com/detail/9N5SV0WQDD07) で公開しています。Store版は自動で更新され、審査の都合で下の表より少し前のバージョンになる場合があります。
+
+インストーラー版とMac版の正式な公開版は [Releases](https://github.com/suzunayui/YuiTracking/releases) からダウンロードできます。
 
 2026年11月8日時点の公開版：
 
