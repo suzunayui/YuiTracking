@@ -26,6 +26,7 @@ import {EyeGaze,applyVrmGaze} from './eye-gaze.js';
 import {openCameraStream,selectableCameras} from './camera-selection.js';
 import {FrameCapture} from './frame-capture.js';
 import {avatarTextures} from './avatar-textures.js';
+import {repairAvatarUvs} from './avatar-uvs.js';
 
 const W=1280,H=720;
 const host=window.yuiHost ?? window.chrome?.webview ?? (window.parent!==window ? {
@@ -242,6 +243,7 @@ async function loadModel(requestId){
   const gltf=await loader.loadAsync(`https://yuitracking.local/avatar.vrm?v=${version}`);
   const next=gltf.userData.vrm;if(!next)throw new Error('VRM 0.x / 1.0のモデルを選択してください。');
   if(version!==loadVersion){disposeAvatarScene(next.scene);return;}
+  repairAvatarUvs(next.scene);
   removeAvatar();vrm=next;VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);
   mouthMorphBinds=['aa','ih','ou','ee','oh'].flatMap(name=>(vrm.expressionManager?.getExpression(name)?.binds??[]).filter(bind=>bind.primitives&&Number.isInteger(bind.index)).map(bind=>({bind,baseWeight:bind.weight})));
   placeAvatar(vrm);
