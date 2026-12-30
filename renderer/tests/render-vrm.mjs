@@ -11,6 +11,11 @@ if(process.argv.includes('--check-distance')||process.argv.includes('--check-gaz
  let source=await fs.readFile(path.resolve(import.meta.dirname,'../src/main.js'),'utf8');
  if(process.argv.includes('--check-distance'))source=source.replace('function animate(now,dt){',`function animate(now,dt){ if(typeof window.testDistance==='number')latestFace={time:now,result:{facialTransformationMatrixes:[{data:new THREE.Matrix4().makeTranslation(0,0,-window.testDistance).toArray()}]}};else if(window.testDistance===null)latestFace=null;`);
 
+ // Without a face for 1.5 s the app treats the user as away and ignores hands and body, so keep a face in view.
+ // It stays while the hand is lost, so the return to idle is caused by the hand alone.
+ if(process.argv.includes('--check-hands')||process.argv.includes('--check-body'))source=source.replace('function animate(now,dt){',`function animate(now,dt){
+  latestFace={time:now,result:{facialTransformationMatrixes:[{data:new THREE.Matrix4().makeRotationY(window.testHeadYaw??0).setPosition(0,0,-50).toArray()}]}};
+  if(window.testShoulders)latestPose={time:now,result:{landmarks:[window.testShoulders]}};`);
  if(process.argv.includes('--check-mouth'))source=source.replace('function animate(now,dt){','function animate(now,dt){ if(window.testMouthWeights)latestFace={time:now,result:{faceBlendshapes:[{categories:Object.entries(window.testMouthWeights).map(([categoryName,score])=>({categoryName,score}))}]}};');
  const bundle=await build({stdin:{contents:source+`
  window.setTestDistance=depth=>{window.testDistance=depth;};
@@ -23,8 +28,13 @@ if(process.argv.includes('--check-distance')||process.argv.includes('--check-gaz
  window.setTestMouth=weights=>{window.testMouthWeights=weights;};
  window.readTestMouthMorph=(name='aa')=>vrm.expressionManager.getExpression(name).binds.flatMap(bind=>bind.primitives?.map(mesh=>mesh.morphTargetInfluences[bind.index])??[]);
  window.readTestMouth=()=>Object.fromEntries(['aa','ih','ou','ee','oh','happy'].map(name=>[name,vrm.expressionManager.getValue(name)]));
- window.setTestPose=points=>{bodyNeutral={pitch:0,yaw:0,roll:0};latestPose={result:{worldLandmarks:[points]},time:performance.now()};};
- window.readTestBody=()=>({torso:['spine','chest','upperChest'].map(bone).filter(Boolean).map(n=>n.quaternion.toArray()),head:bone('head').quaternion.toArray()});
+ window.setTestHeadYaw=yaw=>{window.testHeadYaw=yaw;};
+ window.setTestShoulders=points=>{video={videoWidth:1280,videoHeight:720};window.testShoulders=points;};
+ window.readTestBody=()=>{
+  const root=vrm.humanoid.normalizedHumanBonesRoot.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const angles=node=>{const e=new THREE.Euler().setFromQuaternion(node.getWorldQuaternion(new THREE.Quaternion()).multiply(root),'YXZ');return {pitch:e.x,yaw:e.y,roll:e.z};};
+  return {torso:angles(bone('upperChest')??bone('chest')??bone('spine')),head:angles(bone('head'))};
+ };
  window.setTestHand=(points)=>{latestHands={result:{landmarks:[points.map(p=>({x:.65+p.x,y:.55+p.y,z:p.z}))],worldLandmarks:[points],handedness:[[{categoryName:'Right'}]]},time:performance.now()};};
  window.readTestHand=()=>Object.fromEntries(['Hand','IndexProximal','IndexIntermediate','IndexDistal','ThumbMetacarpal','ThumbProximal','ThumbDistal'].map(n=>[n,bone('left'+n)?.quaternion.toArray()]));
  `,resolveDir:path.resolve(import.meta.dirname,'../src')},bundle:true,format:'esm',write:false});
@@ -179,14 +189,28 @@ try{
   console.log('PASS chest-only adjustment and restore: '+beforeChest.filter(s=>s.chest).length+' authored joints');
  }
  if(process.argv.includes('--check-body')){
-  const points=[];
-  points[11]={x:-.05,y:-.5,z:-.1,visibility:1};points[12]={x:.35,y:-.5,z:.1,visibility:1};
-  points[23]={x:-.15,y:0,z:0,visibility:1};points[24]={x:.15,y:0,z:0,visibility:1};
-  await page.evaluate(points=>window.setTestPose(points),points);await page.waitForTimeout(150);
-  const body=await page.evaluate(()=>window.readTestBody());
-  assert.ok(body.torso.length>0&&body.torso.some(q=>Math.hypot(...q.slice(0,3))>.01),'VRM torso bones must respond to pose');
-  assert.ok(Math.hypot(...body.head.slice(0,3))>.01,'Head must compensate for torso rotation');
-  console.log('PASS pose rotates VRM torso and compensates head');
+  // The torso follows the head (30% of its turn) and the shoulder line in the image, not shoulder depth.
+  const near=(value,expected,message)=>assert.ok(Math.abs(value-expected)<.02,`${message}: ${value} instead of ${expected}`);
+  const settle=async()=>{await page.waitForTimeout(1500);return page.evaluate(()=>window.readTestBody());};
+  const level=(angles,name)=>{for(const axis of ['pitch','yaw','roll'])near(angles[axis],0,name+' '+axis+' must be level');};
+  const rest=await settle();level(rest.torso,'Resting torso');level(rest.head,'Resting head');
+  for(const yaw of [.5,-.5]){
+   await page.evaluate(yaw=>window.setTestHeadYaw(yaw),yaw);
+   const turned=await settle();
+   near(turned.torso.yaw,-yaw*.3,'VRM torso must follow the head turn');
+   near(turned.head.yaw,-yaw,'Head must compensate for torso rotation');
+  }
+  await page.evaluate(()=>window.setTestHeadYaw(0));
+  for(const tilt of [.2,-.2]){
+   const points=[],drop=.3*(1280/720)*Math.tan(tilt)/2;
+   points[11]={x:.65,y:.6-drop,z:0,visibility:1};points[12]={x:.35,y:.6+drop,z:0,visibility:1};
+   await page.evaluate(points=>window.setTestShoulders(points),points);
+   const tilted=await settle();
+   near(tilted.torso.roll,-tilt,'VRM torso must follow the shoulder tilt');
+   near(tilted.torso.yaw,0,'Shoulder tilt must not turn the torso');
+   level(tilted.head,'Head above a tilted torso');
+  }
+  console.log('PASS head turn and shoulder tilt move the VRM torso and the head compensates');
  }
  if(process.argv.includes('--check-hands')){
   const points=[{x:0,y:0,z:0}];
@@ -239,16 +263,37 @@ try{
    },{ctrlKey,deltaY});
    await page.waitForTimeout(100);return prevented;
   };
-  // Compare rendered pixels, including ordinary wheel and both zoom directions.
-  const before=await snapshot();
-  assert.equal(await wheel(false,-120),false);
-  assert.deepEqual(await snapshot(),before,'Ordinary wheel must not change framing');
-  assert.equal(await wheel(true,-120),true);
-  const enlarged=await snapshot();
-  assert.notDeepEqual(enlarged,before,'Ctrl+wheel up must change avatar framing');
+  const framing=()=>page.evaluate(()=>window.hostMessages.filter(m=>m.type==='framingChanged').at(-1));
+  // Compare rendered pixels in both zoom directions. Ctrl+wheel is also what a trackpad pinch sends.
+  // The demo's arms take a few seconds to settle; wait until the picture stops changing.
+  let before=await snapshot(),still=0;
+  for(let i=0;i<60&&still<3;i++){await page.waitForTimeout(200);const next=await snapshot();still=next.equals(before)?still+1:0;before=next;}
+  assert.equal(still,3,'The idle demo must come to rest');
+  // Compare whole images with equals: a failed deepEqual spends minutes printing the difference.
+  const same=async(expected,message)=>assert.equal((await snapshot()).equals(before),expected,message);
+  for(const [ctrlKey,name]of [[false,'Wheel'],[true,'Ctrl+wheel']]){
+   assert.equal(await wheel(ctrlKey,-120),true,name+' must not scroll the page');
+   assert.ok((await framing()).zoom>1,name+' up must zoom in');
+   await same(false,name+' up must change avatar framing');
+   await wheel(ctrlKey,120);
+   await same(true,'Opposite '+name+' delta must restore framing');
+  }
+  // In move mode the ordinary wheel pans without zooming, while Ctrl+wheel still zooms.
+  await page.evaluate(()=>window.hostListener({data:{type:'navigationMode',pan:true}}));
+  const start=await framing();
+  assert.equal(await wheel(false,-120),true);
+  const panned=await framing();
+  assert.equal(panned.zoom,start.zoom,'Wheel in move mode must not zoom');
+  assert.ok(Math.abs(panned.y-start.y)>.01,'Wheel in move mode must move the framing');
+  await same(false,'Wheel in move mode must move the avatar');
+  await wheel(false,120);
+  await same(true,'Opposite wheel in move mode must restore framing');
+  await wheel(true,-120);
+  const zoomed=await framing();
+  assert.ok(zoomed.zoom>start.zoom&&Math.abs(zoomed.y-start.y)<1e-9,'Ctrl+wheel in move mode must only zoom');
   await wheel(true,120);
-  assert.deepEqual(await snapshot(),before,'Opposite wheel delta must restore framing');
-  console.log('PASS Ctrl+wheel zoom and ordinary wheel behavior');
+  await page.evaluate(()=>window.hostListener({data:{type:'navigationMode',pan:false}}));
+  console.log('PASS wheel and Ctrl+wheel zoom, and wheel panning in move mode');
  }
  if(process.argv.includes('--check-pan')){
   await page.evaluate(()=>window.hostListener({data:{type:'demo'}}));
