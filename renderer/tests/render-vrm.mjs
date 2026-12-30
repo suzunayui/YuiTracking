@@ -63,8 +63,10 @@ try{
   await page.evaluate(()=>window.setTestMouth({jawOpen:.8,mouthFunnel:.7,mouthSmileLeft:.5,mouthSmileRight:.5}));
   await page.waitForTimeout(700);
   console.log('Wide-open mouth:',await page.evaluate(()=>window.readTestMouth()));
-  assert.ok((await page.evaluate(()=>window.readTestMouth())).aa>.99);
-  assert.ok((await page.evaluate(()=>window.readTestMouthMorph())).every(value=>value>1.9&&value<=2.01));
+  // The smile already opens the mouth, so A only adds the rest. Both stay enlarged together.
+  const smiling=(await page.evaluate(()=>window.readTestMouth())).aa;
+  assert.ok(smiling>.5&&smiling<.95);
+  assert.ok((await page.evaluate(()=>window.readTestMouthMorph())).every(value=>Math.abs(value-smiling*2)<.02));
   await page.screenshot({path:path.resolve(assets,'../../../../artifacts/'+process.argv[3]+'-wide.png')});
   await page.evaluate(()=>window.setTestMouth({jawOpen:1}));
   await page.waitForTimeout(700);

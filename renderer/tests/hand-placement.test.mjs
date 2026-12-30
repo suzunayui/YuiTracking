@@ -1,3 +1,4 @@
+import {idleArmDirection} from '../src/idle-arm.js';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -22,7 +23,7 @@ test('hand rendering reaches the shoulder-relative target and falls back only wh
   const landmarks=Array.from({length:21},()=>({x:.5,y:.2,z:0})),pose=[];
   pose[11]={x:.3,y:.5,z:0,visibility:1};pose[12]={x:.7,y:.5,z:0,visibility:1};
   const expected=withShoulders?handWristTarget(landmarks[0],pose,new THREE.Vector3(0,1.2,0),.5,4/3):new THREE.Vector3(0,1.55,.2);
-  const context={THREE,clamp,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,video:null,handRest:{},
+  const context={THREE,clamp,idleArmDirection,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,video:null,handRest:{},
    vrm:{scene,humanoid:{getNormalizedBoneNode:name=>nodes[name]}}};
   runInNewContext(source.slice(source.indexOf('function bone('),source.indexOf('function animate(')),context);
   context.rigHand('left',landmarks,1,null,withShoulders?pose:null);
@@ -43,7 +44,7 @@ test('tracked elbows change the bend plane on both arms while wrists retain thei
   const landmarks=Array.from({length:21},()=>({x:.5,y:.2,z:0})),pose=[];
   pose[11]={x:.3,y:.5,z:0,visibility:1};pose[12]={x:.7,y:.5,z:0,visibility:1};
   pose[15]={x:.5,y:.2,z:0,visibility:1};pose[16]={x:.85,y:.7,z:0,visibility:1};
-  const context={THREE,clamp,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,video:null,handRest:{},
+  const context={THREE,clamp,idleArmDirection,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,video:null,handRest:{},
    vrm:{scene,humanoid:{getNormalizedBoneNode:name=>nodes[name]}}};
   runInNewContext(source.slice(source.indexOf('function bone('),source.indexOf('function animate(')),context);
   const center=new THREE.Vector3(0,1.2,0),wrist=handWristTarget(landmarks[0],pose,center,.5,4/3),elbows=[];
@@ -76,7 +77,7 @@ test('elbow changes with render smoothing do not pull a stationary wrist away fr
   const landmarks=Array.from({length:21},()=>({x:.5,y:.2,z:0})),pose=[];
   pose[11]={x:.3,y:.5,z:0,visibility:1};pose[12]={x:.7,y:.5,z:0,visibility:1};
   pose[13]={x:.25,y:.3,z:-.2,visibility:1};pose[15]={x:.5,y:.2,z:0,visibility:1};pose[16]={x:.85,y:.7,z:0,visibility:1};
-  const context={THREE,clamp,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,video:null,handRest:{},
+  const context={THREE,clamp,idleArmDirection,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,video:null,handRest:{},
    vrm:{scene,humanoid:{getNormalizedBoneNode:name=>nodes[name]}}};
   runInNewContext(source.slice(source.indexOf('function bone('),source.indexOf('function animate(')),context);
   const world=Array.from({length:21},()=>({x:0,y:0,z:0}));world[5]={x:-.05,y:-.1,z:0};world[9]={x:0,y:-.1,z:0};world[17]={x:.05,y:-.1,z:0};
@@ -109,7 +110,7 @@ test('elbow loss and reappearance preserve wrist position and ease the bend inst
   pose[11]={x:.3,y:.5,z:0,visibility:1};pose[12]={x:.7,y:.5,z:0,visibility:1};
   pose[13]={x:.25,y:.3,z:0,visibility:1};pose[15]={x:.5,y:.2,z:0,visibility:1};pose[16]={x:.85,y:.7,z:0,visibility:1};
   const elbowTransitions={left:new TrackingTransition(),right:new TrackingTransition()};
-  const context={THREE,clamp,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,elbowTransitions,wristDepthFilters:{left:new WristDepth(),right:new WristDepth()},video:null,handRest:{},
+  const context={THREE,clamp,idleArmDirection,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,elbowTransitions,wristDepthFilters:{left:new WristDepth(),right:new WristDepth()},video:null,handRest:{},
    vrm:{scene,humanoid:{getNormalizedBoneNode:name=>nodes[name]}}};
   runInNewContext(source.slice(source.indexOf('function bone('),source.indexOf('function animate(')),context);
   const step=now=>context.rigHand(side,landmarks,1,null,pose,{now,dt:1/60,poseTime:now});
@@ -145,7 +146,7 @@ test('pose wrist depth moves actual hands forward while keeping their screen tar
   pose[11]={x:.3,y:.5,z:0,visibility:1};pose[12]={x:.7,y:.5,z:0,visibility:1};
   pose[13]={x:.25,y:.3,z:0,visibility:1};pose[15]={x:.5,y:.4,z:0,visibility:1};pose[16]={x:.85,y:.7,z:0,visibility:1};
   const elbowTransitions={left:new TrackingTransition(),right:new TrackingTransition()};
-  const context={THREE,clamp,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,elbowTransitions,wristDepthFilters:{left:new WristDepth(),right:new WristDepth()},video:null,handRest:{},
+  const context={THREE,clamp,idleArmDirection,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,elbowTransitions,wristDepthFilters:{left:new WristDepth(),right:new WristDepth()},video:null,handRest:{},
    vrm:{scene,humanoid:{getNormalizedBoneNode:name=>nodes[name]}}};
   runInNewContext(source.slice(source.indexOf('function bone('),source.indexOf('function animate(')),context);
   const world=[];world[11]={x:-.2,y:0,z:0};world[12]={x:.2,y:0,z:0};world[15]={x:0,y:0,z:0};
@@ -170,7 +171,7 @@ test('a recovered tracked wrist cannot interpolate behind its shoulder',()=>{
    upper.rotation.y=sign*Math.PI/2;scene.add(upper);upper.add(lower);lower.add(hand);
    nodes[name+'UpperArm']=upper;nodes[name+'LowerArm']=lower;nodes[name+'Hand']=hand;
   }
-  const context={THREE,clamp,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,video:null,handRest:{},vrm:{scene,humanoid:{getNormalizedBoneNode:name=>nodes[name]}}};
+  const context={THREE,clamp,idleArmDirection,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,video:null,handRest:{},vrm:{scene,humanoid:{getNormalizedBoneNode:name=>nodes[name]}}};
   runInNewContext(source.slice(source.indexOf('function bone('),source.indexOf('function animate(')),context);
   const landmarks=Array.from({length:21},()=>({x:.5,y:.4,z:0}));
   context.rigHand(side,landmarks,.1);
@@ -193,7 +194,7 @@ test('face landmarks and head turns do not modify shoulder-based hand placement'
   const landmarks=Array.from({length:21},()=>({x:.5,y:.48,z:0}));landmarks[9]={x:.5,y:.35,z:0};
   const pose=[];pose[11]={x:.3,y:.6,z:0,visibility:1};pose[12]={x:.7,y:.6,z:0,visibility:1};
   const face=[];face[13]={x:.5,y:.34};face[14]={x:.5,y:.36};face[234]={x:.4,y:.3};face[454]={x:.6,y:.3};
-  const context={THREE,clamp,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,
+  const context={THREE,clamp,idleArmDirection,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,
    elbowTransitions:{left:new TrackingTransition(),right:new TrackingTransition()},wristDepthFilters:{left:new WristDepth(),right:new WristDepth()},video:null,handRest:{},vrm:{scene,humanoid:{getNormalizedBoneNode:name=>nodes[name]}}};
   runInNewContext(source.slice(source.indexOf('function bone('),source.indexOf('function animate(')),context);
   const expected=handWristTarget(landmarks[0],pose,new THREE.Vector3(0,1.2,0),.5);
@@ -209,11 +210,11 @@ test('face landmarks and head turns do not modify shoulder-based hand placement'
 
 test('tracked wrists elbows palms fingers and idle arms follow torso turns through 180 degrees',()=>{
  const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
- const scene=new THREE.Group(),hips=new THREE.Bone(),torso=new THREE.Bone(),nodes={hips,spine:torso};scene.add(hips);hips.add(torso);hips.position.set(.2,.8,.1);
+ const scene=new THREE.Group(),hips=new THREE.Bone(),torso=new THREE.Bone(),chest=new THREE.Bone(),upperChest=new THREE.Bone(),nodes={hips,spine:torso,chest,upperChest};scene.add(hips);hips.add(torso);torso.add(chest);chest.add(upperChest);chest.position.y=upperChest.position.y=.1;hips.position.set(.2,.8,.1);
  for(const [side,sign]of [['left',1],['right',-1]]){
   const upper=new THREE.Bone(),lower=new THREE.Bone(),hand=new THREE.Bone(),finger=new THREE.Bone();
-  upper.position.set(sign*.25,.4,0);lower.position.x=sign*.27;hand.position.x=sign*.23;finger.position.x=sign*.03;
-  torso.add(upper);upper.add(lower);lower.add(hand);hand.add(finger);
+  upper.position.set(sign*.25,.2,0);lower.position.x=sign*.27;hand.position.x=sign*.23;finger.position.x=sign*.03;
+  upperChest.add(upper);upper.add(lower);lower.add(hand);hand.add(finger);
   Object.assign(nodes,{[side+'UpperArm']:upper,[side+'LowerArm']:lower,[side+'Hand']:hand,[side+'IndexProximal']:finger});
  }
  const landmarks=Array.from({length:21},()=>({x:.5,y:.2,z:0})),pose=[];
@@ -222,16 +223,17 @@ test('tracked wrists elbows palms fingers and idle arms follow torso turns throu
  pose[15]={x:.5,y:.2,z:0,visibility:1};pose[16]={x:.85,y:.7,z:0,visibility:1};
  const world=Array.from({length:21},(_,i)=>({x:(i%4)*.01,y:-i*.01,z:.01}));
  world[5]={x:-.05,y:-.1,z:0};world[9]={x:0,y:-.1,z:0};world[17]={x:.05,y:-.1,z:0};
- const context={THREE,clamp,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,video:null,
+ const context={THREE,clamp,idleArmDirection,bend,palmBasis,fingerSegments,fingerBones,shoulderWristTarget,handWristTarget,wristDepthRatio,trackedElbowTarget,elbowPoleDirection,keepElbowInFront,video:null,
   handRest:Object.fromEntries(['left','right'].map(side=>[side,{palm:new THREE.Quaternion(),directions:{IndexProximal:new THREE.Vector3(1,0,0)}}])),vrm:{scene,humanoid:{getNormalizedBoneNode:name=>nodes[name]}}};
  runInNewContext(source.slice(source.indexOf('function bone('),source.indexOf('function animate(')),context);
  const origin=hips.position.clone();
  for(const active of [true,false])for(const side of ['left','right']){
-  hips.quaternion.identity();torso.quaternion.identity();context.rigHand(side,active?landmarks:null,1,active?world:null,pose);scene.updateMatrixWorld(true);
+  for(const node of [hips,torso,chest,upperChest])node.quaternion.identity();context.rigHand(side,active?landmarks:null,1,active?world:null,pose);scene.updateMatrixWorld(true);
   const names=['UpperArm','LowerArm','Hand','IndexProximal'].map(name=>side+name);
   const baseline=names.map(name=>({position:nodes[name].getWorldPosition(new THREE.Vector3()),rotation:nodes[name].getWorldQuaternion(new THREE.Quaternion())}));
   for(const yaw of [-Math.PI,-Math.PI/2,Math.PI/2,Math.PI]){
-   const rotation=new THREE.Quaternion().setFromEuler(new THREE.Euler(.15,yaw,.1,'YXZ'));applyBodyTurn(torso,hips,scene,rotation,1);
+   // A lowered arm hangs free of a sideways lean; idle-arm.test.mjs covers that.
+   const rotation=new THREE.Quaternion().setFromEuler(new THREE.Euler(.15,yaw,active?.1:0,'YXZ'));applyBodyTurn([torso,chest,upperChest],hips,scene,rotation,1);
    context.rigHand(side,active?landmarks:null,1,active?world:null,pose);scene.updateMatrixWorld(true);
    names.forEach((name,i)=>{
     const expected=baseline[i].position.clone().sub(origin).applyQuaternion(rotation).add(origin);

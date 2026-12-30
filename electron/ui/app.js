@@ -17,7 +17,7 @@ function setStatus(text,temporary=false){clearTimeout(statusTimer);const revisio
 function showError(error){setStatus(String(error.message||error).replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/,''));}
 function send(type,rest={}){host.command({type,...rest});}
 let disabledSliders=[];
-function values(){return {...Object.fromEntries(keys.map(key=>[key,Number($(key).value)])),gazeMode:$('gazeMode').value,handTracking:$('handTracking').checked,disabledSliders};}
+function values(){return {...Object.fromEntries(keys.map(key=>[key,Number($(key).value)])),gazeMode:$('gazeMode').value,handTracking:$('handTracking').checked,perfectSync:$('perfectSync').checked,disabledSliders};}
 function labels(){
  if(typeof sliderSync!=='undefined')for(const sync of sliderSync)sync();
  window.refreshPresetSelection?.();
@@ -34,6 +34,7 @@ function setDisabledSliders(value){disabledSliders=PresetLogic.safeDisabled(valu
 function apply(){labels();const {disabledSliders:off,...current}=values();send('settings',PresetLogic.effective(current,off));clearTimeout(timer);timer=setTimeout(()=>host.saveSettings(values()).catch(showError),200);}
 const sliderSync=keys.map(key=>addSliderControls($(key),key==='smoothing'?100:1,apply,on=>{setDisabledSliders(on?disabledSliders.filter(item=>item!==key):[...disabledSliders,key]);apply();}));
 $('handTracking').addEventListener('change',apply);
+$('perfectSync').addEventListener('change',apply);
 for(const key of keys)$(key).addEventListener('input',apply);
 $('gazeMode').addEventListener('change',apply);
 host.getRecognitionSettings().then(info=>{
@@ -70,11 +71,12 @@ host.onEvent(message=>{
  if(message.type==='cameras')$('camera-note').textContent='';
  if(message.type==='cameraInput')$('input').textContent=`カメラ入力：${message.label||'名称不明'} / ${message.width} × ${message.height} / ${Math.round(message.fps)}fps`;
  if(message.type==='recognitionReady'){$('recognition-status').textContent='認識中：'+message.delegate+(message.renderer?' / '+message.renderer:'');if(message.delegate!=='GPU')$('recognition-summary').textContent='認識：'+message.delegate;}
+ if(message.type==='faceCapabilities')$('perfectSync').disabled=!(message.perfectSync>0);
  if(message.type==='springCapabilities'){$('chestSpringStrength').disabled=!(message.chestJoints>0);const control=$('chest-spring-control');const status=message.chestJoints>0?'胸の揺れ設定を検出しました。':'このモデルには対応する胸の揺れ設定がありません。';control.title=status+'\n'+control.title.substring(control.title.indexOf('\n')+1);}
  if(message.type==='avatar'){$('model').textContent=message.label;for(const button of document.querySelectorAll('[data-sample]'))button.setAttribute('aria-pressed',button.dataset.sample===message.sample);}
  if(message.type==='togglePreviewMaximized')maximize(!maximized);if(message.type==='restorePreview')maximize(false);
 });
-host.getSettings().then(saved=>{if(['tracking','camera','fixed'].includes(saved.gazeMode))$('gazeMode').value=saved.gazeMode;for(const key of keys)if(Number.isFinite(saved[key]))$(key).value=saved[key];if(typeof saved.handTracking==='boolean')$('handTracking').checked=saved.handTracking;setDisabledSliders(saved.disabledSliders);labels();}).catch(showError);
+host.getSettings().then(saved=>{if(['tracking','camera','fixed'].includes(saved.gazeMode))$('gazeMode').value=saved.gazeMode;for(const key of keys)if(Number.isFinite(saved[key]))$(key).value=saved[key];if(typeof saved.handTracking==='boolean')$('handTracking').checked=saved.handTracking;if(typeof saved.perfectSync==='boolean')$('perfectSync').checked=saved.perfectSync;setDisabledSliders(saved.disabledSliders);labels();}).catch(showError);
 async function updateCameraPermission(){const info=await host.info();document.title='YuiTracking '+info.version;
  const names={granted:'許可済み','not-determined':'未確認（開始時に確認）',denied:'拒否されています。システム設定 → プライバシーとセキュリティ → カメラで許可し、アプリを再起動してください。',restricted:'macOS側で使用が制限されています。',unknown:'状態を確認できません。'};
  $('camera-permission').textContent=info.platform==='darwin'?'カメラ権限：'+(names[info.cameraPermission]||'不明'):'';

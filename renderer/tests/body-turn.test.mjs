@@ -4,7 +4,7 @@ import {Object3D,Quaternion,Euler,Vector3} from 'three';
 import {splitBodyTurn,applyBodyTurn} from '../src/body-turn.js';
 const yaw=q=>new Euler().setFromQuaternion(q,'YXZ').y;
 
-test('body turn keeps small twists and bends above the hips, but limits waist yaw to 30 degrees',()=>{
+test('pelvis follows a turn from the start, keeps bends above the hips, and limits waist yaw to 30 degrees',()=>{
  for(const rootYaw of [0,Math.PI])for(const angle of [0,.2,.7,1.5,2.8,Math.PI,-.2,-.7,-1.5,-2.8,-Math.PI]){
   const basis=new Quaternion().setFromEuler(new Euler(0,rootYaw,0));
   const world=new Quaternion().setFromEuler(new Euler(.25,angle,.1,'YXZ'));
@@ -16,7 +16,34 @@ test('body turn keeps small twists and bends above the hips, but limits waist ya
   const pelvisWorld=basis.clone().multiply(split.pelvis).multiply(basis.clone().invert());
   const up=new Vector3(0,1,0).applyQuaternion(pelvisWorld);
   assert.ok(up.distanceTo(new Vector3(0,1,0))<1e-10,'Pelvis follows yaw without bending the legs');
-  if(Math.abs(angle)<Math.PI/6)assert.ok(split.pelvis.angleTo(new Quaternion())<1e-7);
+  if(angle&&Math.abs(angle)<Math.PI)assert.ok(yaw(pelvisWorld)/angle>.35&&yaw(pelvisWorld)/angle<1,'Pelvis follows, behind the upper body');
+ }
+});
+
+test('pelvis speed changes gradually through the whole turn',()=>{
+ const step=Math.PI/180,pelvis=degree=>yaw(splitBodyTurn(new Quaternion().setFromAxisAngle(new Vector3(0,1,0),degree*step)).pelvis);
+ let previous=null;
+ for(let degree=-179;degree<179;degree++){
+  const speed=(pelvis(degree+1)-pelvis(degree))/step;
+  assert.ok(speed>.3&&speed<1.7);
+  if(previous!==null)assert.ok(Math.abs(speed-previous)<.02,'No sudden start or stop at '+degree);
+  previous=speed;
+ }
+});
+
+test('twist is shared evenly along the spine without bending it, and the top faces the target',()=>{
+ for(const rootYaw of [0,Math.PI])for(const count of [1,2,3])for(const angle of [.5,-1.5,2.8]){
+  const root=new Object3D(),hips=new Object3D(),chain=Array.from({length:count},()=>new Object3D());
+  root.rotation.y=rootYaw;root.add(hips);chain.reduce((parent,node)=>(parent.add(node),node),hips);
+  const basis=root.getWorldQuaternion(new Quaternion()),world=new Quaternion().setFromEuler(new Euler(.3,angle,.15,'YXZ'));
+  const target=basis.clone().invert().multiply(world).multiply(basis);
+  applyBodyTurn(chain,hips,root,target,1);
+  const {twist}=splitBodyTurn(target,basis);
+  assert.ok(chain.at(-1).getWorldQuaternion(new Quaternion()).angleTo(world.clone().multiply(basis))<1e-7);
+  for(const node of chain.slice(1)){
+   assert.ok(Math.abs(yaw(node.quaternion)-twist/count)<1e-7);
+   assert.ok(new Vector3(0,1,0).applyQuaternion(node.quaternion).distanceTo(new Vector3(0,1,0))<1e-7,'Upper joints only twist');
+  }
  }
 });
 
@@ -35,17 +62,17 @@ test('whole-turn smoothing does not accumulate pelvis rotation and returns legs 
  const total=()=>basis.clone().invert().multiply(spine.getWorldQuaternion(new Quaternion()));
  let previous=total().angleTo(target);
  for(let i=0;i<120;i++){
-  applyBodyTurn(spine,hips,root,target,.2);
+  applyBodyTurn([spine],hips,root,target,.2);
   const remaining=total().angleTo(target);assert.ok(remaining<=previous+1e-7);previous=remaining;
  }
  assert.ok(total().angleTo(target)<1e-7);
  assert.ok(leg.getWorldQuaternion(new Quaternion()).angleTo(basis.clone().multiply(target))<1e-7);
- for(let i=0;i<120;i++)applyBodyTurn(spine,hips,root,new Quaternion(),.2);
+ for(let i=0;i<120;i++)applyBodyTurn([spine],hips,root,new Quaternion(),.2);
  assert.ok(hips.quaternion.angleTo(new Quaternion())<1e-7&&spine.quaternion.angleTo(new Quaternion())<1e-7);
 });
 
 test('models without a pelvis ancestor keep the existing torso fallback',()=>{
  const root=new Object3D(),spine=new Object3D();root.add(spine);
  const target=new Quaternion().setFromEuler(new Euler(.1,.2,.3));
- applyBodyTurn(spine,null,root,target,1);assert.ok(spine.quaternion.angleTo(target)<1e-7);
+ applyBodyTurn([spine],null,root,target,1);assert.ok(spine.quaternion.angleTo(target)<1e-7);
 });

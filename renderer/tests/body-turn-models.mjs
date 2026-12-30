@@ -13,6 +13,7 @@ window.checkWaist=async()=>{
  const loader=new GLTFLoader();loader.register(p=>new VRMLoaderPlugin(p));
  const gltf=await loader.loadAsync('/avatar.vrm'),vrm=gltf.userData.vrm;VRMUtils.rotateVRM0(vrm);
  const root=vrm.humanoid.normalizedHumanBonesRoot,hips=vrm.humanoid.getNormalizedBoneNode('hips'),spine=vrm.humanoid.getNormalizedBoneNode('spine');
+ const chain=['spine','chest','upperChest'].map(name=>vrm.humanoid.getNormalizedBoneNode(name)).filter(Boolean);
  const rawHips=vrm.humanoid.getRawBoneNode('hips'),rawSpine=vrm.humanoid.getRawBoneNode('spine');
  const selections=[];
  vrm.scene.traverse(mesh=>{
@@ -38,8 +39,13 @@ window.checkWaist=async()=>{
  const basis=root.getWorldQuaternion(new THREE.Quaternion()),worldBack=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),Math.PI);
  const back=basis.clone().invert().multiply(worldBack).multiply(basis);
  spine.quaternion.copy(back);const previous=radius();
- applyBodyTurn(spine,hips,root,back,1);const fixed=radius();
- return {version:vrm.meta.metaVersion,neutral,previous,fixed};
+ applyBodyTurn(chain,hips,root,back,1);const fixed=radius();
+ const turns=[15,30,45,90,135].map(degrees=>{
+  const target=basis.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),degrees*Math.PI/180)).multiply(basis);
+  applyBodyTurn(chain,hips,root,target,1);
+  return {degrees,ratio:radius().radius/neutral.radius};
+ });
+ return {version:vrm.meta.metaVersion,joints:chain.length,neutral,previous,fixed,turns};
 };`,resolveDir:path.resolve(import.meta.dirname,'../src')},bundle:true,format:'esm',write:false});
 const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
 try{
@@ -55,6 +61,7 @@ try{
   assert.ok(result.neutral.count>20,'Need vertices blended between hips and spine');
   assert.ok(result.previous.radius<result.neutral.radius*.8,'Old 180 degree spine-only turn must reproduce waist collapse');
   assert.ok(Math.abs(result.fixed.radius/result.neutral.radius-1)<1e-4,'A backward full-body turn must preserve waist radius');
+  for(const {degrees,ratio}of result.turns)assert.ok(ratio>.97,'A '+degrees+' degree turn must not pinch the waist: '+ratio);
   console.log('PASS sample',name,'VRM',result.version,JSON.stringify(result));await page.close();
  }
 }finally{await browser.close();}

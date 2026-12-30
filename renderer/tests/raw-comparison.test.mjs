@@ -7,6 +7,8 @@ import {relativeBodyPose,avatarBodyRotation} from '../src/body-pose.js';
 import {scaledBodyLean} from '../src/body-lean.js';
 import {avatarHeadRotation} from '../src/head-rotation.js';
 import {smoothingAlpha,handSmoothingAlpha,clamp} from '../src/rig-math.js';
+import {Emotions} from '../src/emotions.js';
+import {perfectSyncValues,REPLACED_EXPRESSIONS} from '../src/perfect-sync.js';
 import {applyBodyTurn} from '../src/body-turn.js';
 import {EyeGaze,applyVrmGaze} from '../src/eye-gaze.js';
 import {TrackingPresence} from '../src/tracking-presence.js';
@@ -25,7 +27,7 @@ function fixture(smoothing=0){
   safeTracking:value=>!!value,bodyPose:()=>body,relativeBodyPose,bodyNeutral:null,bodyStabilizer:{update:value=>value},avatarBodyRotation,avatarHeadRotation,
   headStabilizer:{value:head},bone:name=>nodes[name],mouthShapes:()=>({aa:0}),mouthSensitivity:1,mouthOpenStrength:1,
   blinkBaseline:{left:0,right:0},mouthBaseline:{jaw:0,gap:0},mouthSamples:[],lipGap:()=>null,calibratedBlink:value=>value,
-  video:null,mouthMorphBinds:[],rigHand(){},demo:null,
+  video:null,mouthMorphBinds:[],perfectSyncEnabled:true,perfectSync:null,perfectSyncEyes:false,faceRest:{},perfectSyncValues,REPLACED_EXPRESSIONS,emotions:new Emotions(),rigHand(){},demo:null,
   vrm:{humanoid:{normalizedHumanBonesRoot:root,update(){rigUpdates++;order.push('rig');}},
    expressionManager:{getValue:()=>0,setValue(){},update(){expressionUpdates++;order.push('expression');}},springBoneManager:{update(dt){assert.ok(dt>=0&&dt<=1/30);springUpdates++;order.push('spring');}},materials:[],
    update(){throw new Error('Whole-model update would add look-at and constraints');}},
@@ -232,4 +234,32 @@ test('side tilt leans the torso from the shoulders while the head direction stay
  const normal=run(1),strong=run(2);
  assert.ok(normal>.1,`tilt ${normal}`);
  assert.ok(strong>normal*1.5,`stronger tilt ${strong}`);
+});
+
+test('perfect sync replaces the standard face, and switching it off restores it without leftovers',()=>{
+ const {context}=fixture(),values={};
+ context.vrm.expressionManager={getValue:name=>values[name]??0,setValue:(name,value)=>{values[name]=value;},update(){}};
+ context.perfectSync=new Map([['mouthSmileLeft','MouthSmileLeft'],['jawOpen','jawOpen']]);
+ context.mouthShapes=()=>({aa:.7});context.eyeGaze={update:()=>({x:0,y:0})};
+ context.latestFace={time:0,result:{faceBlendshapes:[{categories:[{categoryName:'mouthSmileRight',score:.8},{categoryName:'jawOpen',score:.5},{categoryName:'eyeBlinkLeft',score:.9}]}]}};
+ const settle=()=>{for(let i=0;i<120;i++)context.animate(i*1000/60,1/60);};
+ settle();
+ assert.ok(Math.abs(values.MouthSmileLeft-.8)<1e-3);assert.ok(values.jawOpen>.2);
+ for(const name of ['aa','happy','blinkLeft','blinkRight'])assert.ok(values[name]<1e-6,name);
+ context.perfectSyncEnabled=false;settle();
+ assert.ok(values.MouthSmileLeft<1e-6&&values.jawOpen<1e-6);assert.ok(Math.abs(values.aa-.7)<1e-3);assert.ok(Math.abs(values.happy-.4)<1e-3);assert.ok(values.blinkRight>.5);
+});
+
+test('a chosen joy and the camera smile share one expression, and other emotions replace the smile',()=>{
+ const {context}=fixture(),values={};
+ context.vrm.expressionManager={getValue:name=>values[name]??0,setValue:(name,value)=>{values[name]=value;},update(){}};
+ context.eyeGaze={update:()=>({x:0,y:0})};
+ context.latestFace={time:0,result:{faceBlendshapes:[{categories:[{categoryName:'mouthSmileLeft',score:.8},{categoryName:'mouthSmileRight',score:.8}]}]}};
+ const shape=()=>({binds:[{}]});
+ context.emotions=new Emotions({getExpression:name=>['happy','sad'].includes(name)?shape():null});
+ const settle=()=>{for(let i=0;i<120;i++){context.animate(i*1000/60,1/60);assert.ok((values.happy??0)<=1+1e-9);}};
+ settle();assert.ok(Math.abs(values.happy-.8)<1e-3);
+ context.emotions.toggle('happy');settle();assert.equal(values.happy,1);
+ context.emotions.toggle('sad');settle();assert.equal(values.happy,0);assert.equal(values.sad,1);
+ context.emotions.toggle('sad');settle();assert.ok(Math.abs(values.happy-.8)<1e-3);assert.equal(values.sad,0);
 });

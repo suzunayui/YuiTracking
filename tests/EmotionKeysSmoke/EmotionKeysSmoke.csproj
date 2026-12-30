@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+ <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup>
+ <ItemGroup><Compile Include="../../src/YuiTracking.App/EmotionKeys.cs" Link="EmotionKeys.cs"/><Compile Include="../../src/YuiTracking.App/EmotionHotkeys.cs" Link="EmotionHotkeys.cs"/></ItemGroup>
+</Project>

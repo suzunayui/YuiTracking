@@ -29,6 +29,16 @@ internal static class AppSettings
     {
         var settings = Read(); settings["handTracking"] = enabled; Save(settings);
     }
+    public static bool PerfectSyncEnabled => Read()["perfectSync"]?.GetValue<bool>() ?? true;
+    public static void SavePerfectSync(bool enabled)
+    {
+        var settings = Read(); settings["perfectSync"] = enabled; Save(settings);
+    }
+    public static IReadOnlyDictionary<string, string>? EmotionKeyTexts => Read()["emotionKeys"]?.Deserialize<Dictionary<string, string>>();
+    public static void SaveEmotionKeys(IReadOnlyDictionary<string, string> keys)
+    {
+        var settings = Read(); settings["emotionKeys"] = JsonSerializer.SerializeToNode(keys); Save(settings);
+    }
     public static IReadOnlyList<MotionPreset> MotionPresets => Read()["motionPresets"]?.Deserialize<List<MotionPreset>>() ?? new List<MotionPreset>();
     public static void SaveMotionPresets(IReadOnlyList<MotionPreset> presets)
     {

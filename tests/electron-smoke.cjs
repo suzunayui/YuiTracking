@@ -70,6 +70,14 @@ const waitForAsync=async(page,check,argument,{timeout=30000}={})=>{const end=Dat
   await waitForAsync(page,async()=>(await window.yuiDesktop.getSettings()).springStrength===5);
   await page.waitForFunction(()=>!document.querySelector('#chestSpringStrength').disabled);
   await page.locator('#chestSpringStrength').fill('20');
+  assert.equal(await page.locator('#perfectSync').isDisabled(),true,'The sample has no perfect sync shapes');
+  assert.equal(await page.evaluate(()=>window.yuiDesktop.getSettings().then(s=>s.perfectSync)),true);
+  await page.waitForFunction(()=>!document.querySelector('[data-emotion=sad]').disabled);
+  await page.locator('[data-emotion=sad]').click();await page.waitForFunction(()=>document.querySelector('[data-emotion=sad]').getAttribute('aria-pressed')==='true');
+  await page.locator('[data-emotion=happy]').click();await page.waitForFunction(()=>document.querySelector('[data-emotion=happy]').getAttribute('aria-pressed')==='true'&&document.querySelector('[data-emotion=sad]').getAttribute('aria-pressed')==='false');
+  await page.locator('[data-emotion=happy]').click();await page.waitForFunction(()=>document.querySelector('[data-emotion=happy]').getAttribute('aria-pressed')==='false');
+  await page.locator('[data-emotion-key=happy]').click();await page.keyboard.press('Control+Shift+KeyQ');
+  await waitForAsync(page,async()=>(await window.yuiDesktop.getSettings()).emotionKeys?.happy==='Control+Shift+Q');
   await page.locator('#nearZoomStrength').fill('20');
   await page.locator('#zoomCenterX').fill('12.3');
   await page.locator('#zoomCenterY').fill('-18.6');

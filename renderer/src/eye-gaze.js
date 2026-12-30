@@ -38,7 +38,9 @@ export class EyeGaze {
    if(raw){this.lastValid=now;this.value={x:this.filters[0].filter(raw.x-this.neutral.x,time/1000),y:this.filters[1].filter(raw.y-this.neutral.y,time/1000)};}
   }
   if(now-this.lastValid>250){const decay=Math.exp(-8*clamp(dt,0,.1));this.value.x*=decay;this.value.y*=decay;}
-  return {x:clamp(this.value.x*4*strength,-1,1),y:clamp(this.value.y*12*strength,-1,1)};
+  // Mirror left and right like the head and blinks: looking towards image-right turns the
+  // avatar's eyes to its own right. x is positive towards the avatar's left, y is down.
+  return {x:clamp(0-this.value.x*4*strength,-1,1),y:clamp(this.value.y*12*strength,-1,1)};
  }
 }
 

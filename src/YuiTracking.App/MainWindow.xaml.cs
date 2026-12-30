@@ -46,6 +46,8 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) { Report(ex); }
     }
     private CalibrationShortcut? calibrationShortcut;
+    private EmotionHotkeys? emotionHotkeys;
+    private EmotionControls? emotionControls;
     private bool restoreOutputPending;
     private VirtualCamera? output;
     private CoreWebView2SharedBuffer? frameBuffer;
@@ -176,8 +178,10 @@ public sealed partial class MainWindow : Window
         MouthStrengthLabel.Text = $"口の開き具合：{MouthStrength.Value:0.0}倍";
         MouthSensitivityLabel.Text = $"口の感度：{MouthSensitivity.Value:0.0}倍";
         try { HandTracking.IsChecked = AppSettings.HandTrackingEnabled; } catch (Exception ex) { App.Log(ex.Message); }
+        try { PerfectSync.IsChecked = AppSettings.PerfectSyncEnabled; } catch (Exception ex) { App.Log(ex.Message); }
         ShowHandStatus(null);
         InitializePresets();
+        InitializeEmotions();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Branding", "YuiTracking.ico"));
         var workArea = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
         var windowWidth = Math.Min(1800, workArea.Width); var windowHeight = Math.Min(1010, workArea.Height);
@@ -219,7 +223,7 @@ public sealed partial class MainWindow : Window
             if (cameraWatcher?.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted)
                 cameraWatcher.Stop();
         };
-        Closed += (_, _) => { closing = true; calibrationShortcut?.Dispose(); SaveFraming(); SaveMouthStrength(); SaveSpringStrength(); output?.Dispose(); statusTimer.Stop(); Viewport.Close(); frameStream?.Dispose(); frameBuffer?.Dispose(); };
+        Closed += (_, _) => { closing = true; calibrationShortcut?.Dispose(); emotionHotkeys?.Dispose(); SaveFraming(); SaveMouthStrength(); SaveSpringStrength(); output?.Dispose(); statusTimer.Stop(); Viewport.Close(); frameStream?.Dispose(); frameBuffer?.Dispose(); };
     }
     private async Task InitializeRenderer()
     {
@@ -462,6 +466,10 @@ public sealed partial class MainWindow : Window
                     RecognitionSummary.Text = "認識：" + (root.GetProperty("delegate").GetString() == "GPU" ? recognitionGpu?.Name ?? "GPU" : "CPU");
                     App.Log("Recognition backend: " + root.GetRawText());
                     break;
+                case "faceCapabilities": PerfectSync.IsEnabled = root.GetProperty("perfectSync").GetInt32() > 0; break;
+                case "emotions":
+                    emotionControls?.Update(root.GetProperty("available").EnumerateArray().Select(item => item.GetString() ?? ""), root.GetProperty("active").GetString());
+                    break;
                 case "springCapabilities":
                     ChestSpringStrength.IsEnabled = root.GetProperty("chestJoints").GetInt32() > 0;
                     ChestSpringAvailability.Text = ChestSpringStrength.IsEnabled ? "胸の揺れ設定を検出しました。" : "このモデルには対応する胸の揺れ設定がありません。";
@@ -650,7 +658,7 @@ public sealed partial class MainWindow : Window
     private void SendSettings()
     {
         if (!ready) return;
-        Send(new { type = "settings", farZoomStrength = Effective(FarZoomStrength), nearZoomStrength = Effective(NearZoomStrength), zoomCenterX = Effective(ZoomCenterX), zoomCenterY = Effective(ZoomCenterY), handTracking = HandTracking.IsChecked == true, gazeMode = SelectedGazeMode, gazeStrength = Effective(GazeStrength), gazeRange = Effective(GazeRange), smoothing = Effective(Smoothness), sensitivity = Effective(Sensitivity), bodyStrength = Effective(BodyStrength), forwardLeanStrength = Effective(ForwardLeanStrength), backwardLeanStrength = Effective(BackwardLeanStrength), sideTiltStrength = Effective(SideTiltStrength), mouthOpenStrength = Effective(MouthStrength), mouthSensitivity = Effective(MouthSensitivity), springStrength = Effective(SpringStrength), chestSpringStrength = Effective(ChestSpringStrength) });
+        Send(new { type = "settings", farZoomStrength = Effective(FarZoomStrength), nearZoomStrength = Effective(NearZoomStrength), zoomCenterX = Effective(ZoomCenterX), zoomCenterY = Effective(ZoomCenterY), handTracking = HandTracking.IsChecked == true, perfectSync = PerfectSync.IsChecked == true, gazeMode = SelectedGazeMode, gazeStrength = Effective(GazeStrength), gazeRange = Effective(GazeRange), smoothing = Effective(Smoothness), sensitivity = Effective(Sensitivity), bodyStrength = Effective(BodyStrength), forwardLeanStrength = Effective(ForwardLeanStrength), backwardLeanStrength = Effective(BackwardLeanStrength), sideTiltStrength = Effective(SideTiltStrength), mouthOpenStrength = Effective(MouthStrength), mouthSensitivity = Effective(MouthSensitivity), springStrength = Effective(SpringStrength), chestSpringStrength = Effective(ChestSpringStrength) });
     }
     private void Privacy_Click(object sender, RoutedEventArgs e)
     {

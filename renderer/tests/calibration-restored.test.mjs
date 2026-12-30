@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import {bodyPose,relativeBodyPose} from '../src/body-pose.js';
 import {safeTracking,clamp} from '../src/rig-math.js';
 import {mouthRest} from '../src/mouth-shapes.js';
+import {perfectSyncRest} from '../src/perfect-sync.js';
 
 test('manual calibration sets face/body/eye references and clears filter history without restoring other corrections',()=>{
  const source=readFileSync(new URL('../src/main.js',import.meta.url),'utf8');
@@ -15,7 +16,7 @@ test('manual calibration sets face/body/eye references and clears filter history
  points[11]={x:-.2,y:-.5,z:-.1};points[12]={x:.2,y:-.4,z:.1};
  points[23]={x:-.15,y:0,z:0};points[24]={x:.15,y:0,z:0};
  let bodyResets=0,headResets=0,cancelled=0,leanCalibration=null;
- const context={bodyTilt:{reset(){},calibrate(){}},distanceZoom:{calibrate(){}},eyeGaze:{calibrate(){}},video:null,resetArmTransitions(){},elbowFilters:[],bodyLean:{calibrate(matrix){leanCalibration=matrix;}},THREE,bodyPose,safeTracking,clamp,mouthRest,performance:{now:()=>1100},
+ const context={bodyTilt:{reset(){},calibrate(){}},distanceZoom:{calibrate(){}},eyeGaze:{calibrate(){}},video:null,resetArmTransitions(){},elbowFilters:[],bodyLean:{calibrate(matrix){leanCalibration=matrix;}},THREE,bodyPose,safeTracking,clamp,mouthRest,perfectSyncRest,performance:{now:()=>1100},
   latestFace:{time:1000,result:{facialTransformationMatrixes:[{data:matrix}],faceBlendshapes:[{categories:[
    {categoryName:'eyeBlinkLeft',score:.15},{categoryName:'eyeBlinkRight',score:.2},{categoryName:'jawOpen',score:.04}]}]}},
   latestPose:{time:1000,result:{worldLandmarks:[points]}},calibration:new THREE.Quaternion(),

@@ -14,6 +14,9 @@ import {LandmarkFilter,handFilterOptions} from './landmark-filter.js';
 import {BodyStabilizer} from './body-stabilizer.js';
 import {AutoCalibration} from './auto-calibration.js';
 import {mouthShapes,mouthRest,lipGap} from './mouth-shapes.js';
+import {perfectSyncExpressions,perfectSyncRest,perfectSyncValues,hasWorkingLookAt,REPLACED_EXPRESSIONS} from './perfect-sync.js';
+import {Emotions} from './emotions.js';
+import {idleArmDirection} from './idle-arm.js';
 import {RotationStabilizer} from './rotation-stabilizer.js';
 import {BodyLean,scaledBodyLean} from './body-lean.js';
 import {TrackingPresence} from './tracking-presence.js';
@@ -40,7 +43,7 @@ const scene=new THREE.Scene();
 const cameraTarget=new THREE.Vector3(0,1.1,0);
 const camera=new THREE.PerspectiveCamera(32,W/H,0.01,100); camera.position.set(0,1.35,3.1); camera.lookAt(cameraTarget);
 const renderCamera=camera.clone(),distanceAnchor=new THREE.Vector3();
-const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,alpha:true,premultipliedAlpha:false});
+const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true,alpha:true,premultipliedAlpha:true});
 renderer.setClearColor(0x000000,0);
 renderer.setSize(W,H,false); renderer.setPixelRatio(1); renderer.outputColorSpace=THREE.SRGBColorSpace;
 // Keep the VRM's authored colors without filmic highlight compression.
@@ -167,6 +170,10 @@ const wristDepthFilters=Object.fromEntries(['left','right'].map(side=>[side,new 
 const elbowTransitions=Object.fromEntries(['left','right'].map(side=>[side,new TrackingTransition()]));
 function resetArmTransitions(){handIdentity.reset();for(const filter of Object.values(wristDepthFilters))filter.reset();for(const transition of [...Object.values(handTransitions),...Object.values(elbowTransitions)])transition.reset();}
 let handRest={};
+// Perfect sync: the switch, the model's matching expressions (null without them), and the relaxed face.
+let perfectSyncEnabled=true,perfectSync=null,perfectSyncEyes=false,faceRest={};
+let emotions=new Emotions();
+function postEmotions(){post('emotions',{active:emotions.active,available:emotions.available});}
 let mouthMorphBinds=[];
 const handFilters=Object.fromEntries(['Left','Right'].map(side=>[side,{screen:new LandmarkFilter(handFilterOptions),world:new LandmarkFilter(handFilterOptions)}]));
 function stabilizeHands(result,time){
@@ -199,7 +206,7 @@ function disposeAvatarScene(avatarScene){
  for(const image of images)image?.close?.();
 }
 function removeAvatar() {
- mouthMorphBinds=[];springControl=null;post('springCapabilities',{chestJoints:0});resetArmTransitions();
+ mouthMorphBinds=[];perfectSync=null;post('faceCapabilities',{perfectSync:0});emotions=new Emotions();postEmotions();springControl=null;post('springCapabilities',{chestJoints:0});resetArmTransitions();
  if(vrm){scene.remove(vrm.scene);disposeAvatarScene(vrm.scene);vrm=null;}
  if(demo){scene.remove(demo);demo.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});demo=null;}
  head=null;eyes=[];arms={};handRest={};renderer.renderLists.dispose();
@@ -245,7 +252,10 @@ async function loadModel(requestId){
   if(version!==loadVersion){disposeAvatarScene(next.scene);return;}
   repairAvatarUvs(next.scene);
   removeAvatar();vrm=next;VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);
-  mouthMorphBinds=['aa','ih','ou','ee','oh'].flatMap(name=>(vrm.expressionManager?.getExpression(name)?.binds??[]).filter(bind=>bind.primitives&&Number.isInteger(bind.index)).map(bind=>({bind,baseWeight:bind.weight})));
+  perfectSync=perfectSyncExpressions(vrm.expressionManager);perfectSyncEyes=!hasWorkingLookAt(vrm);
+  post('faceCapabilities',{perfectSync:perfectSync?.size??0});
+  emotions=new Emotions(vrm.expressionManager,perfectSync);postEmotions();
+  mouthMorphBinds=['aa','ih','ou','ee','oh',perfectSync?.get('jawOpen'),perfectSync?.get('mouthClose')].filter(Boolean).flatMap(name=>(vrm.expressionManager?.getExpression(name)?.binds??[]).filter(bind=>bind.primitives&&Number.isInteger(bind.index)).map(bind=>({bind,baseWeight:bind.weight})));
   placeAvatar(vrm);
   springControl=new SpringStrength(vrm.springBoneManager);springControl.setStrength(springStrength,chestSpringStrength);
   post('springCapabilities',{chestJoints:springControl.chestCount});
@@ -333,7 +343,7 @@ async function startTracking(deviceId,cameraLabel,singleNativeCamera=false){
   await video.play(); await listCameras();
   const input=track.getSettings();post('cameraInput',{label:track.label,deviceId:input.deviceId,width:input.width??video.videoWidth,height:input.height??video.videoHeight,fps:input.frameRate??0});
   track.onended=()=>{stopTracking();status('カメラが切断されました。待機ポーズに戻ります。');};
-  lastHandDetection=-1;lastTrackingReceived=0;trackingGapMs=trackingLatencyMs=trackingResults=0;tracking=true;restartRenderLoop();scheduleDetection();lastVideoTime=-1;lastPoseDetect=0;bodyNeutral=null;bodyLean.reset();trackingPresence.reset();resetArmTransitions();calibration.identity();eyeGaze.reset();distanceZoom.reset();blinkBaseline={left:0,right:0};mouthBaseline={};autoCalibration.start(performance.now());post('tracking',{active:true});status('口を閉じて正面を向き、カメラを見てください。顔の検出が安定すると一度だけ自動でキャリブレーションします。');
+  lastHandDetection=-1;lastTrackingReceived=0;trackingGapMs=trackingLatencyMs=trackingResults=0;tracking=true;restartRenderLoop();scheduleDetection();lastVideoTime=-1;lastPoseDetect=0;bodyNeutral=null;bodyLean.reset();trackingPresence.reset();resetArmTransitions();calibration.identity();eyeGaze.reset();distanceZoom.reset();blinkBaseline={left:0,right:0};mouthBaseline={};faceRest={};autoCalibration.start(performance.now());post('tracking',{active:true});status('口を閉じて正面を向き、カメラを見てください。顔の検出が安定すると一度だけ自動でキャリブレーションします。');
  }catch(e){stopTracking();post('error',{text:'カメラを開始できません：'+stage+' / '+e.name+(e.constraint?' ('+e.constraint+')':'')+'：'+e.message});}
  finally{initializing=false;}
 }
@@ -371,6 +381,7 @@ function calibrateFace(automatic=false){
     for(const filter of elbowFilters)filter.reset();
     const weights=Object.fromEntries((latestFace.result.faceBlendshapes?.[0]?.categories??[]).map(c=>[c.categoryName,c.score]));
     blinkBaseline={left:clamp(weights.eyeBlinkLeft??0,0,.95),right:clamp(weights.eyeBlinkRight??0,0,.95)};
+    faceRest=perfectSyncRest(weights);
     mouthBaseline=mouthRest(weights,latestFace.result.faceLandmarks?.[0],video?.videoWidth&&video?.videoHeight?video.videoWidth/video.videoHeight:16/9);
     eyeGaze.calibrate(latestFace.result.faceLandmarks?.[0],weights,video?.videoWidth&&video?.videoHeight?video.videoWidth/video.videoHeight:16/9);
     if(vrm){vrm.expressionManager?.setValue('blinkLeft',0);vrm.expressionManager?.setValue('blinkRight',0);}
@@ -399,7 +410,9 @@ function armTrackingFrame(){
   torso.updateWorldMatrix(true,false);torso.getWorldPosition(origin);
   const root=vrm?(vrm.humanoid.normalizedHumanBonesRoot??vrm.scene):torso.parent;
   const basis=root?.getWorldQuaternion(new THREE.Quaternion())??new THREE.Quaternion();
-  rotation.copy(torso.getWorldQuaternion(new THREE.Quaternion())).multiply(basis.invert());
+  // The twist is shared along the spine, so the shoulders face where its top bone faces.
+  const top=vrm?(bone('upperChest')??bone('chest')??torso):torso;
+  rotation.copy(top.getWorldQuaternion(new THREE.Quaternion())).multiply(basis.invert());
  }
  const inverse=rotation.clone().invert();
  return {rotation,toLocal:p=>p.clone().sub(origin).applyQuaternion(inverse).add(origin),toWorld:p=>p.clone().sub(origin).applyQuaternion(rotation).add(origin)};
@@ -415,7 +428,7 @@ function rigHand(side,landmarks,alpha,worldLandmarks=null,poseLandmarks=null,rec
   // VRM normalized arms start in T pose; lower them to an idle pose.
   if(vrm){
    upper.updateWorldMatrix(true,false);
-   aim(upper,lower,upper.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(sign*.18,-1,0).applyQuaternion(frame.rotation)),alpha);
+   aim(upper,lower,upper.getWorldPosition(new THREE.Vector3()).add(idleArmDirection(sign,frame.rotation)),alpha);
   }else upper.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,0,sign*.10)),alpha);
   lower.quaternion.slerp(restQ,alpha);hand.quaternion.slerp(restQ,alpha);
  }else{
@@ -524,28 +537,47 @@ function animate(now,dt){
  const sideTilt=bodyFromHead?scaledBodyTilt(bodyTilt.update(safeTracking(latestPose,now)&&video?.videoHeight?shoulderRoll(latestPose.result.landmarks?.[0],video.videoWidth/video.videoHeight):null,latestPose?.time,now),sideTiltStrength):0;
  const bodyTarget=away?new THREE.Quaternion():bodyFromHead?linkedBodyRotation(bodyHeadTarget,bodyLeanEnabled?scaledBodyLean(bodyLean.value,forwardLeanStrength,backwardLeanStrength):0,basis,bodyStrength,sideTilt):avatarBodyRotation(body,basis);
  const headNode=vrm?bone('head'):head;
+ let gaze=null;
  const rigRoot=vrm?vrm.humanoid.normalizedHumanBonesRoot:scene;
  const previousHead=bodyFromHead&&headNode?headRotationInRoot(headNode,rigRoot):null;
  if(vrm){
-  const torso=bone('spine')??bone('chest')??bone('hips');
-  applyBodyTurn(torso,bone('hips'),rigRoot,bodyTarget,alpha);
+  const chain=['spine','chest','upperChest'].map(bone).filter(Boolean);
+  applyBodyTurn(chain.length?chain:[bone('hips')],bone('hips'),rigRoot,bodyTarget,alpha);
  }else if(demo)demo.quaternion.slerp(bodyTarget,alpha);
  if(bodyFromHead&&headNode)applyLinkedHeadRotation(headNode,rigRoot,previousHead,target,alpha);
  if(vrm){
   if(!bodyFromHead&&headNode)headNode.quaternion.slerp(target,alpha);
   const expr=vrm.expressionManager;
   const mouthAspect=video?.videoWidth&&video?.videoHeight?video.videoWidth/video.videoHeight:16/9;
+  gaze=eyeGaze.update(face?.faceLandmarks?.[0],weights,latestFace?.time,now,dt,gazeStrength,mouthAspect);
   const vowels=mouthShapes(weights,mouthSensitivity,face?.faceLandmarks?.[0],mouthAspect,mouthBaseline);
   // Diagnostics for tuning: raw jaw score, lip gap and the resulting mouth amount, reported every 3 s.
   if(face)mouthSamples.push([weights.jawOpen??0,lipGap(face.faceLandmarks?.[0],mouthAspect)??-1,Object.values(vowels).reduce((a,b)=>a+b,0),weights.mouthPucker??0,weights.mouthFunnel??0,((weights.mouthStretchLeft??0)+(weights.mouthStretchRight??0))/2]);
-  for(const [name,value]of Object.entries({blinkLeft,blinkRight,...vowels,happy:((weights.mouthSmileLeft??0)+(weights.mouthSmileRight??0))*.5})){
+  // With perfect sync the detailed expressions replace the standard ones; never add both.
+  const detailed=perfectSyncEnabled?perfectSync:null;
+  const standard={blinkLeft,blinkRight,...vowels,happy:((weights.mouthSmileLeft??0)+(weights.mouthSmileRight??0))*.5};
+  if(detailed)for(const name of REPLACED_EXPRESSIONS)standard[name]=0;
+  const details=detailed?perfectSyncValues(weights,faceRest,{mouthSensitivity,gaze:perfectSyncEyes&&gazeMode==='tracking'?gaze:null}):{};
+  emotions.update(dt);
+  const smile=standard.happy*emotions.share('happy');
+  for(const name of Object.keys(vowels))standard[name]*=emotions.speechBesideSmile(name,smile);
+  const smiling=((weights.mouthSmileLeft??0)+(weights.mouthSmileRight??0))*.5;
+  const share=(name,value)=>(/^(blink|eyeBlink)/.test(name)?emotions.blinkBesideSmile(value,smiling):value)*emotions.share(name);
+  const expressions=Object.entries(standard).map(([name,value])=>[name,share(name,value)])
+   .concat([...(perfectSync??[])].map(([name,expression])=>[expression,share(name,details[name]??0)]))
+   // The camera's smile and a chosen joy share one expression; together they never exceed it.
+   .map(([name,value])=>name==='happy'?[name,value+emotions.weights.happy]:[name,value])
+   .concat(emotions.available.filter(name=>name!=='happy').map(name=>[name,emotions.weights[name]]));
+  for(const [name,value]of expressions){
    if(expr){
     // Blinks follow fast; mouth shapes get a 40 ms time constant so frame-to-frame score noise
     // does not flicker the lips, while speech still follows within about two camera frames.
-    const expressionAlpha=name.startsWith('blink')?1-Math.exp(-45*dt):name==='happy'?1:1-Math.exp(-dt/.04);
+    const expressionAlpha=/^(blink|eye)/i.test(name)?1-Math.exp(-45*dt):name in emotions.weights?1:1-Math.exp(-dt/.04);
     expr.setValue(name,THREE.MathUtils.lerp(expr.getValue(name)??0,value,expressionAlpha));
    }
   }
+  const shut=side=>Math.max(expr?.getValue('blink'+side)??0,expr?.getValue(perfectSync?.get('eyeBlink'+side))??0);
+  emotions.releaseLids(shut('Left'),shut('Right'));
  }else if(head){
   if(!bodyFromHead)head.quaternion.slerp(target,alpha);eyes.forEach((eye,i)=>eye.scale.y=1-clamp(i?blinkRight:blinkLeft,0,.93));
   const amount=Object.values(mouthShapes(weights,mouthSensitivity,null,16/9,mouthBaseline)).reduce((sum,value)=>sum+value,0);
@@ -569,7 +601,6 @@ function animate(now,dt){
  // Synchronize tracked bones before simulating model-authored spring bones.
  // Apply only eye look-at after tracked humanoid bones; node constraints stay disabled.
  if(vrm){
-  const gaze=eyeGaze.update(face?.faceLandmarks?.[0],weights,latestFace?.time,now,dt,gazeStrength,video?.videoWidth&&video?.videoHeight?video.videoWidth/video.videoHeight:16/9);
   vrm.humanoid.update();applyVrmGaze(vrm,camera,gazeMode,gaze,dt,gazeRange);vrm.expressionManager?.update();
   vrm.springBoneManager?.update(Math.min(Math.max(dt,0),1/30));
   for(const material of vrm.materials??[])material.update?.(dt);
@@ -657,6 +688,7 @@ host?.addEventListener('message',async e=>{
   case'refreshCameras':await listCameras();break;
   case'stopTracking':stopTracking();break;
   case'calibrate':calibrateFace();break;
+  case'toggleEmotion':if(emotions.toggle(m.name))postEmotions();break;
   case'settings':
    if(['tracking','camera','fixed'].includes(m.gazeMode))gazeMode=m.gazeMode;
    if(Number.isFinite(m.farZoomStrength))farZoomStrength=clamp(m.farZoomStrength,0,5);
@@ -667,6 +699,7 @@ host?.addEventListener('message',async e=>{
    if(Number.isFinite(m.gazeStrength))gazeStrength=clamp(m.gazeStrength,0,3);
    if(Number.isFinite(m.forwardLeanStrength))forwardLeanStrength=clamp(m.forwardLeanStrength,0,3);
    if(Number.isFinite(m.sideTiltStrength))sideTiltStrength=clamp(m.sideTiltStrength,0,5);
+   if(typeof m.perfectSync==='boolean')perfectSyncEnabled=m.perfectSync;
    if(typeof m.handTracking==='boolean'){handTracking=m.handTracking;if(!handTracking)latestHands=null;}
    if(Number.isFinite(m.backwardLeanStrength))backwardLeanStrength=clamp(m.backwardLeanStrength,0,3);
    if(Number.isFinite(m.bodyStrength))bodyStrength=clamp(m.bodyStrength,0,20);

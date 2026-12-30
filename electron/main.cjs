@@ -7,6 +7,7 @@ const {pathToFileURL}=require('node:url');
 const {SyphonOutput}=require('./syphon-output.cjs');
 const vrmHistory=require('./vrm-history.cjs');
 const presetLogic=require('./ui/preset-logic.js');
+const emotionKeys=require('./ui/emotion-keys.js');
 app.setName('YuiTracking');
 let window,settings={},avatarPath=null,pendingModel=null,sequence=0;
 let rendererReady=false,restoreOutput=false,recoveryOpen=false,currentVrmPath=null;
@@ -38,7 +39,7 @@ function persist(){saveQueue=saveQueue.catch(()=>{}).then(save);return saveQueue
 function trusted(event,kind){return event.sender===window?.webContents && event.senderFrame?.url.startsWith(origin+'/'+kind+'/');}
 function command(message){if(window&&!window.webContents.isDestroyed())window.webContents.send('command',message);}
 function notify(message){if(window&&!window.webContents.isDestroyed())window.webContents.send('renderer-event',message);}
-function safeSettings(value){const result={};for(const [key,min,max] of [['zoomCenterX',-100,100],['zoomCenterY',-100,100],['farZoomStrength',0,5],['nearZoomStrength',0,20],['gazeRange',1,5],['gazeStrength',0,3],['smoothing',0,.95],['sensitivity',.3,5],['bodyStrength',0,20],['forwardLeanStrength',0,3],['backwardLeanStrength',0,3],['sideTiltStrength',0,5],['mouthOpenStrength',.5,3],['mouthSensitivity',.5,3],['springStrength',.3,5],['chestSpringStrength',.3,20]])if(Number.isFinite(value?.[key]))result[key]=Math.min(max,Math.max(min,value[key]));if(['tracking','camera','fixed'].includes(value?.gazeMode))result.gazeMode=value.gazeMode;if(typeof value?.handTracking==='boolean')result.handTracking=value.handTracking;if(Array.isArray(value?.disabledSliders))result.disabledSliders=presetLogic.safeDisabled(value.disabledSliders);return result;}
+function safeSettings(value){const result={};for(const [key,min,max] of [['zoomCenterX',-100,100],['zoomCenterY',-100,100],['farZoomStrength',0,5],['nearZoomStrength',0,20],['gazeRange',1,5],['gazeStrength',0,3],['smoothing',0,.95],['sensitivity',.3,5],['bodyStrength',0,20],['forwardLeanStrength',0,3],['backwardLeanStrength',0,3],['sideTiltStrength',0,5],['mouthOpenStrength',.5,3],['mouthSensitivity',.5,3],['springStrength',.3,5],['chestSpringStrength',.3,20]])if(Number.isFinite(value?.[key]))result[key]=Math.min(max,Math.max(min,value[key]));if(['tracking','camera','fixed'].includes(value?.gazeMode))result.gazeMode=value.gazeMode;if(typeof value?.handTracking==='boolean')result.handTracking=value.handTracking;if(typeof value?.perfectSync==='boolean')result.perfectSync=value.perfectSync;if(Array.isArray(value?.disabledSliders))result.disabledSliders=presetLogic.safeDisabled(value.disabledSliders);return result;}
 function samplePath(sample){return path.join(app.isPackaged?path.join(process.resourcesPath,'Samples'):path.join(__dirname,'../src/YuiTracking.App/Assets/Samples'),`AvatarSample_${sample}.vrm`);}
 function selectModel(file,sample){
  if(sample==='robot'){currentVrmPath=null;pendingModel=null;syphon.setLoading(false);command({type:'demo'});settings.defaultSample='robot';notify({type:'avatar',sample,label:'内蔵ロボット'});return persist();}
@@ -77,7 +78,7 @@ function safePresets(value){
   const name=typeof item?.name==='string'?item.name.trim():'';
   if(!name||name.length>20||names.has(name.toLowerCase())||!['tracking','camera','fixed'].includes(item.gazeMode)||!item.values||typeof item.values!=='object')return [];
   names.add(name.toLowerCase());
-  const {gazeMode:_gaze,handTracking:_hand,disabledSliders:_off,...values}=safeSettings(item.values);
+  const {gazeMode:_gaze,handTracking:_hand,perfectSync:_sync,disabledSliders:_off,...values}=safeSettings(item.values);
   return [{name,gazeMode:item.gazeMode,values,disabled:presetLogic.safeDisabled(item.disabled),...(typeof item.handTracking==='boolean'?{handTracking:item.handTracking}:{})}];
  }).slice(0,30);
 }
@@ -131,6 +132,24 @@ async function finishSettingsCard(dataUrl){
  await fs.writeFile(result.filePath,bytes);
  return {saved:true,copied};
 }
+let availableEmotions=[],registeredEmotionKeys=[];
+// Returns the emotions whose key another application already uses.
+function registerEmotionKeys(off=false){
+ for(const key of registeredEmotionKeys)globalShortcut.unregister(key);
+ registeredEmotionKeys=[];const taken=[];
+ if(process.platform!=='darwin'||off)return taken;
+ // A key without an emotion to show stays free for other applications.
+ for(const [name,key]of Object.entries(emotionKeys.safe(settings.emotionKeys))){
+  if(!key||!availableEmotions.includes(name))continue;
+  if(globalShortcut.register(key,()=>command({type:'toggleEmotion',name})))registeredEmotionKeys.push(key);else taken.push(name);
+ }
+ return taken;
+}
+ipcMain.handle('emotion-keys',async(event,value)=>{
+ if(!trusted(event,'ui'))return;
+ if(value?.keys){settings.emotionKeys=emotionKeys.safe(value.keys);await persist();}
+ return {keys:emotionKeys.safe(settings.emotionKeys),taken:registerEmotionKeys(value?.off===true)};
+});
 ipcMain.handle('info',event=>trusted(event,'ui')?{version:app.getVersion(),platform:process.platform,cameraPermission:process.platform==='darwin'?systemPreferences.getMediaAccessStatus('camera'):undefined}:{});
 ipcMain.handle('native-cameras',async event=>{if(!trusted(event,'ui')||process.platform!=='darwin')return [];try{const {stdout}=await promisify(execFile)('/usr/sbin/system_profiler',['SPCameraDataType','-json'],{timeout:5000,maxBuffer:1024*1024});return (JSON.parse(stdout).SPCameraDataType||[]).map(item=>item._name).filter(name=>typeof name==='string');}catch{return [];}});
 ipcMain.handle('memory',event=>{if(!trusted(event,'ui'))return;const metrics=app.getAppMetrics();return {mb:metrics.reduce((sum,item)=>sum+item.memory.workingSetSize,0)/1024,processes:metrics.map(item=>({type:item.type,mb:item.memory.workingSetSize/1024}))};});
@@ -154,6 +173,7 @@ ipcMain.on('ui-command',(event,message)=>{
  if(!trusted(event,'ui'))return;
  if(message?.type==='privacy')syphon.setPrivacy(message.value);
  if(message?.type==='settings')command({type:'settings',...safeSettings(message)});
+ else if(message?.type==='toggleEmotion'&&Object.hasOwn(emotionKeys.DEFAULTS,message.name))command({type:'toggleEmotion',name:message.name});
  else if(message?.type==='navigationMode')command({type:'navigationMode',pan:message.pan===true});
  else if(['startTracking','stopTracking','calibrate','privacy','resetFraming','refreshCameras'].includes(message?.type))command({type:message.type,deviceId:typeof message.deviceId==='string'?message.deviceId:undefined,cameraLabel:typeof message.cameraLabel==='string'?message.cameraLabel:undefined,singleNativeCamera:message.singleNativeCamera===true,value:!!message.value});
 });
@@ -180,10 +200,14 @@ ipcMain.on('renderer-event',async(event,message)=>{
   const request=settingsCardRequest;settingsCardRequest=null;
   finishSettingsCard(message.dataUrl).then(request.resolve,request.reject);
  }
+ if(message.type==='emotions'){
+  const names=Object.keys(emotionKeys.DEFAULTS);availableEmotions=names.filter(name=>Array.isArray(message.available)&&message.available.includes(name));
+  notify({type:'emotions',available:availableEmotions,active:availableEmotions.includes(message.active)?message.active:null});
+ }
  if(message.type==='calibrateRequest')command({type:'calibrate'});
  if(message.type==='error'){syphon.setPrivacy(true);notify({type:'safety',active:true});}
  if(message.type==='framingChanged'&&['zoom','x','y','z'].every(key=>Number.isFinite(message[key]))){settings.framing=Object.fromEntries(['zoom','x','y','z','targetX','targetY','targetZ'].filter(key=>Number.isFinite(message[key])).map(key=>[key,message[key]]));await persist();}
- if(['status','error','tracking','cameras','cameraListWarning','cameraInput','recognitionReady','springCapabilities','modelLoaded','modelFailed','ready','togglePreviewMaximized','restorePreview'].includes(message.type))notify(message);
+ if(['status','error','tracking','cameras','cameraListWarning','cameraInput','recognitionReady','springCapabilities','faceCapabilities','modelLoaded','modelFailed','ready','togglePreviewMaximized','restorePreview'].includes(message.type))notify(message);
  }catch(error){notify({type:'error',text:error.message});}
 });
 async function recover(){if(recoveryOpen||!window)return;rendererReady=false;syphon.setPrivacy(true);recoveryOpen=true;try{const result=await dialog.showMessageBox(window,{type:'error',title:'YuiTracking',message:'描画が停止しました。再起動しますか？',buttons:['再起動','閉じる'],defaultId:0,cancelId:1});if(result.response===0){await persist();app.relaunch();app.exit();}}finally{recoveryOpen=false;}}

@@ -15,6 +15,8 @@ try {
     } finally { Pop-Location }
     & $dotnetPath run --project tests/CalibrationShortcutSmoke/CalibrationShortcutSmoke.csproj
     if ($LASTEXITCODE) { throw 'Calibration shortcut tests failed' }
+    & $dotnetPath run --project tests/EmotionKeysSmoke/EmotionKeysSmoke.csproj
+    if ($LASTEXITCODE) { throw 'Emotion key tests failed' }
     & $dotnetPath run --project tests/CameraChoicesSmoke/CameraChoicesSmoke.csproj
     if ($LASTEXITCODE) { throw 'Camera selection tests failed' }
     & $dotnetPath run --project tests/GpuSmoke/GpuSmoke.csproj -- --selection

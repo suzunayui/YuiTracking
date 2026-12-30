@@ -31,6 +31,12 @@ public sealed partial class MainWindow
         UpdatePresetSelection();
     }
 
+    private void PerfectSync_Click(object sender, RoutedEventArgs e)
+    {
+        try { AppSettings.SavePerfectSync(PerfectSync.IsChecked == true); } catch (Exception ex) { App.Log(ex.Message); }
+        SendSettings();
+    }
+
     private void ApplyHandTracking()
     {
         try { AppSettings.SaveHandTracking(HandTracking.IsChecked == true); } catch (Exception ex) { App.Log(ex.Message); }

@@ -2,7 +2,7 @@
 (()=>{
  let presets=[];
  const bar=$('preset-bar'),actions=$('preset-actions-dialog'),dialog=$('preset-name-dialog'),input=$('preset-name-input'),problem=$('preset-name-problem'),save=$('preset-name-save');
- const motionValues=()=>{const {gazeMode,handTracking,disabledSliders:off,...rest}=values();return rest;};
+ const motionValues=()=>{const {gazeMode,handTracking,perfectSync,disabledSliders:off,...rest}=values();return rest;};
  function refresh(){
   const current=motionValues(),gazeMode=$('gazeMode').value;
   for(const button of bar.querySelectorAll('.preset-button')){
