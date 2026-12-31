@@ -90,6 +90,16 @@ public partial class App : Application
    await Picture("emotion-taken.png");
    controls.Update(Array.Empty<string>(), null);
    Check(buttons.All(b => !b.IsEnabled && b.IsChecked == false) && registered.Count == 0, "removing the model frees every key");
+
+   panel.Children.Clear();
+   var guide = new ObsGuide(); var guideButton = (Button)guide.Children[0];
+   panel.Children.Add(guide); panel.Children.Add(ObsGuide.CreateSteps());
+   await Picture("obs-guide.png");
+   panel.Width = 680; await Picture("obs-guide-wide.png"); panel.Width = 520;
+   Check(ObsGuide.Summary.Contains("ARGB") && ObsGuide.Steps.Any(step => step.Contains("ARGB")), "the OBS line and steps name the ARGB format");
+   Click(guideButton); await Task.Delay(400);
+   Check(guideButton.Flyout.IsOpen, "the OBS line opens the steps");
+   guideButton.Flyout.Hide();
   }
   catch (Exception ex) { log.Add("FAIL " + ex); }
   File.WriteAllLines(Path.Combine(folder, "result.txt"), log);

@@ -700,7 +700,7 @@ public sealed partial class MainWindow : Window
             else if (!enabled && output != null) { Send(new { type = "output", value = false }); output.Dispose(); output = null; OutputButton.Content = "仮想カメラ出力を開始"; OutputStatus.Text = "仮想カメラ：停止中"; }
             ToolTipService.SetToolTip(OutputButton, output != null
                 ? "仮想カメラへの映像出力を停止します。\nプレビューとカメラのトラッキングは続きます。"
-                : "アバター映像を仮想カメラへ出力します。\nOBSで「映像キャプチャデバイス」を追加し、\n「YuiTracking Camera」を選択してください。");
+                : ObsGuide.StartToolTip);
             if (savePreference) AppSettings.SaveVirtualCameraEnabled(enabled);
             App.Log("Virtual-camera output: " + (enabled ? "enabled" : "disabled") + (savePreference ? " (saved)" : " (restored)"));
         }
