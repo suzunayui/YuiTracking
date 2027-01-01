@@ -3,7 +3,7 @@ import {createRecognitionBackend} from './recognition-backend.js';
 import {HandDetectionSchedule} from './hand-detection-schedule.js';
 const noHands={landmarks:[],worldLandmarks:[],handedness:[]};
 const handSchedule=new HandDetectionSchedule();
-let face,hands,pose,lastPose=0;
+let face,hands,pose,lastPose=0,generation;
 self.onmessage=async({data})=>{
  try{
   if(data.type==='init'){
@@ -16,6 +16,8 @@ self.onmessage=async({data})=>{
    self.postMessage({type:'ready',delegate:backend.delegate,renderer:backend.renderer});
   }else if(data.type==='frame'){
    const started=performance.now();
+   // The engines outlive a stopped camera; a new session searches for hands at the full rate again.
+   if(data.generation!==generation){generation=data.generation;handSchedule.reset();lastPose=0;}
    const result={type:'result',time:data.time,generation:data.generation,face:face.detectForVideo(data.bitmap,data.time),hands:noHands,handsRan:false};
    if(data.detectHands===false)handSchedule.reset();
    else if(handSchedule.shouldDetect()){result.hands=hands.detectForVideo(data.bitmap,data.time);result.handsRan=true;handSchedule.record(result.hands.landmarks.length);}

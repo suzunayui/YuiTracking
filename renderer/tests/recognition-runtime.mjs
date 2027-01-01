@@ -35,5 +35,12 @@ try{
  if(delegate==='GPU')assert.ok(backend.renderer.toLowerCase().includes(expectedRenderer.toLowerCase()),backend.renderer);
  await page.evaluate(()=>window.hostListener({data:{type:'stopTracking'}}));
  await page.waitForFunction(()=>window.hostMessages.some(m=>m.type==='tracking'&&!m.active));
+ // Starting again must reuse the loaded engines.
+ await page.evaluate(()=>{window.hostMessages.length=0;window.hostListener({data:{type:'startTracking'}});});
+ await page.waitForFunction(()=>window.hostMessages.some(m=>m.type==='handDetection'||m.type==='error'),null,{timeout:60000});
+ const again=await page.evaluate(()=>window.hostMessages);
+ assert.ok(!again.some(m=>m.type==='error'),JSON.stringify(again.filter(m=>m.type==='error')));
+ assert.ok(!again.some(m=>m.type==='recognitionReady'),'Recognition engines must survive a stop');
+ await page.evaluate(()=>window.hostListener({data:{type:'stopTracking'}}));
  console.log('PASS Chrome recognition worker: MediaPipe '+version+', '+delegate+', '+(backend.renderer||'CPU')+', three model initialization/inference and stop');
 }finally{await browser.close();}

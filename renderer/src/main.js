@@ -289,7 +289,9 @@ async function ensureTasks(){
   trackingWorker.onmessage=({data})=>{
    if(data.type==='ready'){post('recognitionReady',{delegate:data.delegate,renderer:data.renderer});resolve();return;}
    if(data.type==='error'){fail(new Error(data.message));return;}
-   workerBusy=false;perfDetect=Math.max(perfDetect,data.duration);perfDetectSum+=data.duration;perfDetectCount++;if(data.handsRan){perfHandRuns++;perfHandRunSum+=data.duration;}
+   // A result from before the last stop must not unlock the worker for the current session.
+   if(data.generation===trackingGeneration)workerBusy=false;
+   perfDetect=Math.max(perfDetect,data.duration);perfDetectSum+=data.duration;perfDetectCount++;if(data.handsRan){perfHandRuns++;perfHandRunSum+=data.duration;}
    if(!tracking||data.generation!==trackingGeneration)return;
    const receivedAt=performance.now();
    if(lastTrackingReceived)trackingGapMs=Math.max(trackingGapMs,receivedAt-lastTrackingReceived);
@@ -355,8 +357,9 @@ function stopTracking(){
  for(const filter of elbowFilters)filter.reset();
  for(const filter of Object.values(handFilters)){filter.screen.reset();filter.world.reset();}
  trackingGeneration++;tracking=false;scheduleDetection();restartRenderLoop();stream?.getTracks().forEach(t=>{t.onended=null;t.stop();});stream=null;
- // Stopped tracking should release all three WASM recognition engines.
- trackingWorker?.terminate();trackingWorker=null;workerReady=null;workerBusy=false;
+ // The recognition engines stay loaded while stopped: building them again can take many seconds
+ // when the GPU has no compiled shaders left. They receive no frames until the next start.
+ workerBusy=false;
  if(video){video.pause();video.srcObject=null;video=null;}
  latestFace=latestHands=latestPose=null;bodyNeutral=null;bodyTilt.reset();haveFace=false;post('tracking',{active:false});status('カメラ停止中。待機ポーズを表示しています。');
 }
