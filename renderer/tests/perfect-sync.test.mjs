@@ -81,6 +81,19 @@ test('gap assistance leaves resting, rounded, wide open and missing inputs alone
  ])assert.deepEqual(perfectSyncValues(weights,{},{lipGap,restGap}),perfectSyncValues(weights));
 });
 
+test('a mouth opening slowly from E to A does not shrink where the assistance ends',()=>{
+ // Lip gap and jaw score pairs seen on a real face, joined by straight lines.
+ const path=[[.2,.03],[.25,.07],[.29,.13],[.33,.25],[.38,.42],[.46,.6]];
+ let last=0;
+ for(let n=0;n<path.length-1;n++)for(let t=0;t<1;t+=.1){
+  const [gap,jaw]=path[n].map((value,i)=>value+(path[n+1][i]-value)*t);
+  const v=perfectSyncValues({jawOpen:jaw},{},{lipGap:gap});
+  assert.ok(v.jawOpen>=last-.005,`jaw ${v.jawOpen} after ${last} at gap ${gap}`);
+  assert.ok(v.jawOpen>=jaw);
+  last=Math.max(last,v.jawOpen);
+ }
+});
+
 test('assistance retains stronger mirrored scores and respects lip closure',()=>{
  const v=perfectSyncValues({mouthStretchLeft:.8,mouthUpperUpRight:.6,jawOpen:.01,mouthClose:.03},{},{lipGap:.104});
  assert.equal(v.mouthStretchRight,.8);

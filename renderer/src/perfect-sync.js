@@ -58,12 +58,14 @@ function ramp(value,start,end){
 
 // A small opening can be visible in landmarks while the jaw and stretch scores
 // stay near rest. Gap is measured in mouth widths above the closed-mouth baseline.
+// The help fades only while the real jaw score takes over, so that a mouth opening
+// slowly from E to A never shrinks on the way.
 function assistLipGap(own,gap,restGap){
  if(!Number.isFinite(gap)||!Number.isFinite(restGap))return;
  const open=gap-restGap;
  const rounded=Math.max(own.mouthPucker,own.mouthFunnel);
- const blend=ramp(open,.036,.094)*(1-ramp(open,.205,.325))
-  *(1-ramp(rounded,.05,.29))*(1-ramp(Math.max(own.jawOpen,own.mouthClose),.04,.17));
+ const blend=ramp(open,.036,.094)*(1-ramp(open,.31,.4))
+  *(1-ramp(rounded,.05,.29))*(1-ramp(own.jawOpen,.2,.5))*(1-ramp(own.mouthClose,.04,.17));
  if(!blend)return;
  // Blend from a wide, shallow I to a more open E without reducing stronger scores.
  const e=ramp(open,.105,.173);
