@@ -59,3 +59,32 @@ test('mouthClose never closes the lips further than the jaw opened them',()=>{
   assert.equal(values.jawOpen,jawOpen);assert.equal(values.mouthClose,expected);
  }
 });
+
+test('landmark gap separates shallow I and more open E when scores barely move',()=>{
+ const rest=perfectSyncRest({jawOpen:.01236,mouthStretchLeft:.000175,mouthStretchRight:.000175,mouthFunnel:.00131});
+ const frame=(jawOpen,lipGap,mouthSensitivity=1.8)=>perfectSyncValues(
+  {jawOpen,mouthStretchLeft:.003,mouthStretchRight:.003,mouthFunnel:.003,eyeBlinkRight:.7},
+  rest,{lipGap,restGap:.003896,mouthSensitivity});
+ const i=frame(.013,.104),e=frame(.026,.172);
+ assert.ok(i.mouthStretchLeft>.45&&i.jawOpen>.03&&i.jawOpen<.06);
+ assert.ok(e.mouthStretchRight>.3&&e.mouthStretchRight<i.mouthStretchRight);
+ assert.ok(e.jawOpen>.2&&e.mouthUpperUpLeft>i.mouthUpperUpLeft+.15);
+ assert.equal(i.eyeBlinkLeft,frame(.013,null).eyeBlinkLeft);
+ assert.equal(frame(.013,.104,.9).jawOpen,i.jawOpen/2);
+ assert.deepEqual(frame(.013,.104,0),frame(.013,null,0));
+});
+
+test('gap assistance leaves resting, rounded, wide open and missing inputs alone',()=>{
+ for(const [weights,lipGap,restGap] of [
+  [{},.104,.1],[{},null],[{},NaN],[{},.4],[{mouthPucker:.4},.1],
+  [{mouthFunnel:.5},.16],[{jawOpen:.5},.16],[{mouthClose:.5},.1]
+ ])assert.deepEqual(perfectSyncValues(weights,{},{lipGap,restGap}),perfectSyncValues(weights));
+});
+
+test('assistance retains stronger mirrored scores and respects lip closure',()=>{
+ const v=perfectSyncValues({mouthStretchLeft:.8,mouthUpperUpRight:.6,jawOpen:.01,mouthClose:.03},{},{lipGap:.104});
+ assert.equal(v.mouthStretchRight,.8);
+ assert.equal(v.mouthUpperUpLeft,.6);
+ assert.equal(v.mouthClose,.01);
+ assert.ok(Math.abs(v.jawOpen-v.mouthClose-.04)<1e-6);
+});

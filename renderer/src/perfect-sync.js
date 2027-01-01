@@ -51,9 +51,34 @@ export function hasWorkingLookAt(vrm){
  return ['lookLeft','lookRight','lookUp','lookDown'].some(name=>vrm.expressionManager?.getExpression(name)?.binds?.length);
 }
 
+function ramp(value,start,end){
+ const t=clamp((value-start)/(end-start),0,1);
+ return t*t*(3-2*t);
+}
+
+// A small opening can be visible in landmarks while the jaw and stretch scores
+// stay near rest. Gap is measured in mouth widths above the closed-mouth baseline.
+function assistLipGap(own,gap,restGap){
+ if(!Number.isFinite(gap)||!Number.isFinite(restGap))return;
+ const open=gap-restGap;
+ const rounded=Math.max(own.mouthPucker,own.mouthFunnel);
+ const blend=ramp(open,.036,.094)*(1-ramp(open,.205,.325))
+  *(1-ramp(rounded,.05,.29))*(1-ramp(Math.max(own.jawOpen,own.mouthClose),.04,.17));
+ if(!blend)return;
+ // Blend from a wide, shallow I to a more open E without reducing stronger scores.
+ const e=ramp(open,.105,.173);
+ const raise=(name,target)=>{own[name]+=blend*Math.max(0,target-own[name]);};
+ for(const side of ['Left','Right']){
+  raise('mouthStretch'+side,.48-.12*e);
+  raise('mouthUpperUp'+side,.035+.21*e);
+ }
+ own.mouthClose=Math.min(own.jawOpen,own.mouthClose);
+ raise('jawOpen',own.mouthClose+.04+.2*e);
+}
+
 // weights and rest are named from the person's view, whatever camera or device they come from;
 // the result is named from the model's view. gaze is null when the look-at already moves the eyes.
-export function perfectSyncValues(weights,rest={},{mouthSensitivity=DEFAULT_MOUTH_SENSITIVITY,gaze=null}={}){
+export function perfectSyncValues(weights,rest={},{mouthSensitivity=DEFAULT_MOUTH_SENSITIVITY,lipGap=null,restGap=0,gaze=null}={}){
  const own={};
  for(const name of PERFECT_SYNC_NAMES){
   if(eyeLook.includes(name))continue;
@@ -61,6 +86,7 @@ export function perfectSyncValues(weights,rest={},{mouthSensitivity=DEFAULT_MOUT
   own[name]=name.startsWith('eyeBlink')?calibratedBlink(value,neutral):clamp((value-neutral)/(1-neutral),0,1);
  }
  const gain=mouthSensitivity/DEFAULT_MOUTH_SENSITIVITY;
+ if(gain>0)assistLipGap(own,lipGap,restGap);
  for(const name of ['jawOpen','mouthClose'])own[name]=clamp(own[name]*gain,0,1);
  // mouthClose brings the lips together over an open jaw. Beyond the jaw's own opening it would
  // push them through each other.

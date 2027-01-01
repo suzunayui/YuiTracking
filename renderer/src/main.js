@@ -551,13 +551,14 @@ function animate(now,dt){
   const mouthAspect=video?.videoWidth&&video?.videoHeight?video.videoWidth/video.videoHeight:16/9;
   gaze=eyeGaze.update(face?.faceLandmarks?.[0],weights,latestFace?.time,now,dt,gazeStrength,mouthAspect);
   const vowels=mouthShapes(weights,mouthSensitivity,face?.faceLandmarks?.[0],mouthAspect,mouthBaseline);
+  const gap=lipGap(face?.faceLandmarks?.[0],mouthAspect);
   // Diagnostics for tuning: raw jaw score, lip gap and the resulting mouth amount, reported every 3 s.
-  if(face)mouthSamples.push([weights.jawOpen??0,lipGap(face.faceLandmarks?.[0],mouthAspect)??-1,Object.values(vowels).reduce((a,b)=>a+b,0),weights.mouthPucker??0,weights.mouthFunnel??0,((weights.mouthStretchLeft??0)+(weights.mouthStretchRight??0))/2]);
+  if(face)mouthSamples.push([weights.jawOpen??0,gap??-1,Object.values(vowels).reduce((a,b)=>a+b,0),weights.mouthPucker??0,weights.mouthFunnel??0,((weights.mouthStretchLeft??0)+(weights.mouthStretchRight??0))/2]);
   // With perfect sync the detailed expressions replace the standard ones; never add both.
   const detailed=perfectSyncEnabled?perfectSync:null;
   const standard={blinkLeft,blinkRight,...vowels,happy:((weights.mouthSmileLeft??0)+(weights.mouthSmileRight??0))*.5};
   if(detailed)for(const name of REPLACED_EXPRESSIONS)standard[name]=0;
-  const details=detailed?perfectSyncValues(weights,faceRest,{mouthSensitivity,gaze:perfectSyncEyes&&gazeMode==='tracking'?gaze:null}):{};
+  const details=detailed?perfectSyncValues(weights,faceRest,{mouthSensitivity,lipGap:gap,restGap:mouthBaseline.gap,gaze:perfectSyncEyes&&gazeMode==='tracking'?gaze:null}):{};
   emotions.update(dt);
   const smile=standard.happy*emotions.share('happy');
   for(const name of Object.keys(vowels))standard[name]*=emotions.speechBesideSmile(name,smile);
