@@ -195,6 +195,29 @@
        <ToggleButton x:Name="SampleBoy" ToolTipService.ToolTip="男の子のサンプル（Z）に切り替えます。&#10;選択中のボタンは青色で表示します。" Grid.Column="1" Content="男の子" Tag="Z" Click="Sample_Click" HorizontalAlignment="Stretch" Padding="6,4"/>
        <ToggleButton x:Name="SampleRobot" ToolTipService.ToolTip="内蔵ロボットに切り替えます。&#10;選択中のボタンは青色で表示します。" Grid.Column="2" Content="ロボット" Click="Demo_Click" HorizontalAlignment="Stretch" Padding="6,4"/>
        </Grid>
+       <TextBlock Text="VSLOTSと連動" FontSize="13" FontWeight="SemiBold" Margin="0,12,0,0"/>
+       <StackPanel x:Name="VslotsPanel" Spacing="6">
+        <TextBlock Text="VSLOTSで座っている台がアタリ中のあいだだけ、アバターを着替えます。" TextWrapping="Wrap" FontSize="12" Foreground="#9DA7C0"/>
+        <StackPanel x:Name="VslotsPairing" Spacing="6">
+         <TextBlock Text="VSLOTSの「設定」→「そのほか」→「YuiTrackingと連動」で出したコードを入れてください。" TextWrapping="Wrap" FontSize="12" Foreground="#9DA7C0"/>
+         <Grid ColumnSpacing="6">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+          <TextBox x:Name="VslotsCode" AutomationProperties.Name="連動コード" PlaceholderText="XXXX-XXXX" MaxLength="12" IsSpellCheckEnabled="False" KeyDown="VslotsCode_KeyDown"/>
+          <Button x:Name="VslotsPairButton" Grid.Column="1" Content="つなぐ" Click="VslotsPair_Click" ToolTipService.ToolTip="VSLOTSのアカウントと連動します。&#10;届くのは名前と、入店しているか・アタリ中かだけです。&#10;カメラの映像やアバターは送りません。"/>
+         </Grid>
+        </StackPanel>
+        <StackPanel x:Name="VslotsLinked" Spacing="6" Visibility="Collapsed">
+         <CheckBox x:Name="VslotsEnabled" Content="アタリ中に着替える" FontSize="12" Click="VslotsEnabled_Click" ToolTipService.ToolTip="オフにすると、VSLOTSとの通信を止めて、ふだんのアバターのままにします。"/>
+         <Button x:Name="VslotsPickButton" HorizontalAlignment="Stretch" Click="VslotsPick_Click" Content="アタリ中のアバターを選ぶ" ToolTipService.ToolTip="先に読み込んでおくので、アタリのときに一瞬で着替えられます。&#10;そのぶんメモリを使います。"/>
+         <TextBlock x:Name="VslotsAvatar" FontSize="12" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{Binding Text, ElementName=VslotsAvatar}"/>
+         <Grid ColumnSpacing="6">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Button x:Name="VslotsTryButton" Content="5秒ためす" Click="VslotsTry_Click" HorizontalAlignment="Stretch" ToolTipService.ToolTip="アタリ中のアバターに5秒だけ着替えます。&#10;仮想カメラの映像にもそのまま映ります。"/>
+          <Button x:Name="VslotsUnlinkButton" Grid.Column="1" Content="連動をやめる" Click="VslotsUnlink_Click" HorizontalAlignment="Stretch" ToolTipService.ToolTip="このPCとVSLOTSの連動を切ります。&#10;もう一度使うときは、コードを入れ直します。"/>
+         </Grid>
+        </StackPanel>
+        <TextBlock x:Name="VslotsStatus" TextWrapping="Wrap" FontSize="12" Foreground="#9DA7C0"/>
+       </StackPanel>
        <TextBlock Text="詳細" FontSize="13" FontWeight="SemiBold" Margin="0,12,0,0"/>
        <TextBlock Text="認識に使うデバイス" Foreground="#9DA7C0"/>
        <ComboBox x:Name="RecognitionDevice" DisplayMemberPath="Label" HorizontalAlignment="Stretch" FontSize="12"/>

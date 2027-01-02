@@ -13,7 +13,15 @@ public sealed partial class MainWindow
 
     private async void OpenModel_Click(object sender, RoutedEventArgs e)
     {
-        if (!ready || vrmDialogOpen) return;
+        if (!ready) return;
+        try { if (await PickVrmAsync("VRMを選ぶ", currentVrmPath) is string file) await LoadModelAsync(file); }
+        catch (Exception ex) { Report(ex); }
+    }
+
+    /// <summary>The earlier VRMs as cards, or any file. Null when the user closes it.</summary>
+    private async Task<string?> PickVrmAsync(string title, string? current)
+    {
+        if (vrmDialogOpen) return null;
         vrmDialogOpen = true;
         try
         {
@@ -21,7 +29,7 @@ public sealed partial class MainWindow
             var cards = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, ItemWidth = 200, ItemHeight = 158, MaximumRowsOrColumns = 3 };
             var dialog = new ContentDialog
             {
-                XamlRoot = Root.XamlRoot, RequestedTheme = ElementTheme.Dark, Title = "VRMを選ぶ",
+                XamlRoot = Root.XamlRoot, RequestedTheme = ElementTheme.Dark, Title = title,
                 PrimaryButtonText = "ファイルから開く…", CloseButtonText = "閉じる", DefaultButton = ContentDialogButton.Primary,
                 Content = new ScrollViewer { Content = cards, MaxHeight = 500, Width = 620, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }
             };
@@ -38,33 +46,30 @@ public sealed partial class MainWindow
                     return;
                 }
                 foreach (var path in history)
-                    cards.Children.Add(await CreateVrmCardAsync(path,
+                    cards.Children.Add(await CreateVrmCardAsync(path, current,
                         () => { selected = path; dialog.Hide(); },
                         async () => { AppSettings.RemoveVrmFromHistory(path); await Refresh(); }));
             }
             await Refresh();
             var result = await dialog.ShowAsync();
-            if (selected != null) await LoadModelAsync(selected);
-            else if (result == ContentDialogResult.Primary) await OpenVrmFileAsync();
+            return selected ?? (result == ContentDialogResult.Primary ? PickVrmFile(current) : null);
         }
-        catch (Exception ex) { Report(ex); }
         finally { vrmDialogOpen = false; }
     }
 
-    private async Task OpenVrmFileAsync()
+    private string? PickVrmFile(string? current)
     {
         string? lastVrm = null;
         try { lastVrm = AppSettings.DefaultVrmPath; } catch (Exception ex) { App.Log(ex.Message); }
-        using var picker = new VrmFilePicker(VrmFilePicker.InitialFolder(currentVrmPath, lastVrm));
-        var file = picker.Show(WinRT.Interop.WindowNative.GetWindowHandle(this));
-        if (file != null) await LoadModelAsync(file);
+        using var picker = new VrmFilePicker(VrmFilePicker.InitialFolder(current, lastVrm));
+        return picker.Show(WinRT.Interop.WindowNative.GetWindowHandle(this));
     }
 
-    private async Task<FrameworkElement> CreateVrmCardAsync(string path, Action select, Func<Task> remove)
+    private async Task<FrameworkElement> CreateVrmCardAsync(string path, string? currentPath, Action select, Func<Task> remove)
     {
         var name = Path.GetFileNameWithoutExtension(path);
         var exists = File.Exists(path);
-        var current = string.Equals(path, currentVrmPath, StringComparison.OrdinalIgnoreCase);
+        var current = string.Equals(path, currentPath, StringComparison.OrdinalIgnoreCase);
         var picture = new Grid { Height = 104, Background = new SolidColorBrush(ColorHelper.FromArgb(255, 16, 18, 27)), CornerRadius = new CornerRadius(4) };
         var thumbnail = AppSettings.VrmThumbnailPath(path);
         if (File.Exists(thumbnail))

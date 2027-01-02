@@ -77,6 +77,13 @@ internal static class AppSettings
         if (!double.IsFinite(value) || !double.IsFinite(chestValue)) return;
         var settings = Read(); settings["springStrength"] = Math.Clamp(value, .3, 5); settings["chestSpringStrength"] = Math.Clamp(chestValue, .3, 20); Save(settings);
     }
+    /// <summary>The link to VSLOTS: the key reads only whether a hit is running, and the avatar is a file on this PC.</summary>
+    public record VslotsSettings(bool Enabled = true, string? Key = null, string? Name = null, string? HitVrmPath = null);
+    public static VslotsSettings Vslots => Read()["vslots"]?.Deserialize<VslotsSettings>() ?? new();
+    public static void SaveVslots(VslotsSettings value)
+    {
+        var settings = Read(); settings["vslots"] = JsonSerializer.SerializeToNode(value); Save(settings);
+    }
     public static bool VirtualCameraEnabled => Read()["virtualCameraEnabled"]?.GetValue<bool>() ?? false;
     public static void SaveVirtualCameraEnabled(bool enabled)
     {

@@ -205,6 +205,40 @@ function disposeAvatarScene(avatarScene){
  VRMUtils.deepDispose(avatarScene);
  for(const image of images)image?.close?.();
 }
+// Everything that belongs to one loaded avatar, so that two can be kept ready and exchanged at once.
+// The main avatar is the one the user opened; the hit avatar is worn only while VSLOTS reports a hit.
+let hitRig=null,mainRig=null,hitShown=false,hitWanted=false,mainLoading=false,hitLoadVersion=0,shownNeedsThumbnail=false;
+const SWAP_SETTLE_STEPS=45;
+function currentRig(){return {vrm,demo,head,eyes,arms,perfectSync,perfectSyncEyes,emotions,mouthMorphBinds,springControl,handRest};}
+function wearRig(rig){
+ ({vrm,demo,head,eyes,arms,perfectSync,perfectSyncEyes,emotions,mouthMorphBinds,springControl,handRest}=rig);
+ scene.add((vrm?.scene)??demo);
+ post('faceCapabilities',{perfectSync:perfectSync?.size??0});postEmotions();
+ springControl?.setStrength(springStrength,chestSpringStrength);post('springCapabilities',{chestJoints:springControl?.chestCount??0});
+}
+function disposeRig(rig){
+ if(rig?.vrm)disposeAvatarScene(rig.vrm.scene);
+ rig?.demo?.traverse(o=>{o.geometry?.dispose();o.material?.dispose();});
+}
+// Bring a newly worn avatar out of its old pose before anyone sees it; the previous picture stays until then.
+function settleAvatar(now){for(let i=0;i<SWAP_SETTLE_STEPS;i++)animate(now,1/30);}
+function syncHit(){
+ const show=hitWanted&&!!hitRig;
+ if(mainLoading||show===hitShown||(!show&&!mainRig)||(show&&!vrm&&!demo))return;
+ const active=emotions.active,leaving=currentRig();
+ scene.remove((vrm?.scene)??demo);
+ if(show){mainRig=leaving;wearRig(hitRig);}else{wearRig(mainRig);mainRig=null;}
+ hitShown=show;
+ // A chosen emotion continues on the other avatar when that one has it.
+ if(emotions.active!==active&&(active===null||emotions.available.includes(active))){emotions.active=active;postEmotions();}
+ // Before the first reveal the main avatar is still settling; its thumbnail is taken when it returns.
+ if(avatarRevealAt!==null||thumbnailPending){if(show)shownNeedsThumbnail=true;avatarRevealAt=null;thumbnailPending=false;}
+ avatarHidden=false;
+ if(!show)hitRig=leaving;
+ settleAvatar(performance.now());
+ if(!show&&shownNeedsThumbnail){shownNeedsThumbnail=false;thumbnailPending=true;}
+ post('hitShown',{value:hitShown});
+}
 function removeAvatar() {
  mouthMorphBinds=[];perfectSync=null;post('faceCapabilities',{perfectSync:0});emotions=new Emotions();postEmotions();springControl=null;post('springCapabilities',{chestJoints:0});resetArmTransitions();
  if(vrm){scene.remove(vrm.scene);disposeAvatarScene(vrm.scene);vrm=null;}
@@ -238,37 +272,72 @@ function makeDemo(){
  }
  avatarHidden=false;avatarRevealAt=null;status('内蔵サンプルを表示中');
 }
+async function readAvatar(url,current){
+ const manager=new THREE.LoadingManager();
+ manager.setURLModifier(item=>{
+  if(item.startsWith('blob:')||item.startsWith('data:')||item.startsWith('https://yuitracking.local/avatar.vrm')||item.startsWith('https://yuitracking.local/avatar-hit.vrm'))return item;
+  throw new Error('外部ファイル参照のあるモデルには対応していません。');
+ });
+ const loader=new GLTFLoader(manager);loader.register(parser=>new VRMLoaderPlugin(parser));
+ const gltf=await loader.loadAsync(url);
+ const next=gltf.userData.vrm;if(!next)throw new Error('VRM 0.x / 1.0のモデルを選択してください。');
+ if(!current()){disposeAvatarScene(next.scene);return null;}
+ repairAvatarUvs(next.scene);
+ return next;
+}
+function avatarRig(next){
+ VRMUtils.rotateVRM0(next);
+ const manager=next.expressionManager,sync=perfectSyncExpressions(manager);
+ const rig={vrm:next,demo:null,head:null,eyes:[],arms:{},perfectSync:sync,perfectSyncEyes:!hasWorkingLookAt(next),emotions:new Emotions(manager,sync)};
+ rig.mouthMorphBinds=['aa','ih','ou','ee','oh',sync?.get('jawOpen'),sync?.get('mouthClose')].filter(Boolean).flatMap(name=>(manager?.getExpression(name)?.binds??[]).filter(bind=>bind.primitives&&Number.isInteger(bind.index)).map(bind=>({bind,baseWeight:bind.weight})));
+ placeAvatar(next);
+ rig.springControl=new SpringStrength(next.springBoneManager);
+ rig.handRest={};
+ for(const side of ['left','right']){
+  const node=name=>next.humanoid.getNormalizedBoneNode(name);
+  const hand=node(side+'Hand');if(!hand)continue;
+  const nodes=Object.fromEntries(fingerBones.flat().map(name=>[name,node(side+name)]));
+  rig.handRest[side]=captureHandRest(hand,nodes,side==='left'?1:-1);
+ }
+ return rig;
+}
 async function loadModel(requestId){
- const version=++loadVersion;avatarHidden=true;avatarRevealAt=null;thumbnailPending=false;status('VRMを読み込み中…');
+ const version=++loadVersion;mainLoading=true;thumbnailPending=false;
+ if(!hitShown){avatarHidden=true;avatarRevealAt=null;}
+ status('VRMを読み込み中…');
  try{
-  const manager=new THREE.LoadingManager();
-  manager.setURLModifier(url=>{
-   if(url.startsWith('blob:')||url.startsWith('data:')||url.startsWith('https://yuitracking.local/avatar.vrm'))return url;
-   throw new Error('外部ファイル参照のあるモデルには対応していません。');
-  });
-  const loader=new GLTFLoader(manager);loader.register(parser=>new VRMLoaderPlugin(parser));
-  const gltf=await loader.loadAsync(`https://yuitracking.local/avatar.vrm?v=${version}`);
-  const next=gltf.userData.vrm;if(!next)throw new Error('VRM 0.x / 1.0のモデルを選択してください。');
-  if(version!==loadVersion){disposeAvatarScene(next.scene);return;}
-  repairAvatarUvs(next.scene);
-  removeAvatar();vrm=next;VRMUtils.rotateVRM0(vrm);scene.add(vrm.scene);
-  perfectSync=perfectSyncExpressions(vrm.expressionManager);perfectSyncEyes=!hasWorkingLookAt(vrm);
-  post('faceCapabilities',{perfectSync:perfectSync?.size??0});
-  emotions=new Emotions(vrm.expressionManager,perfectSync);postEmotions();
-  mouthMorphBinds=['aa','ih','ou','ee','oh',perfectSync?.get('jawOpen'),perfectSync?.get('mouthClose')].filter(Boolean).flatMap(name=>(vrm.expressionManager?.getExpression(name)?.binds??[]).filter(bind=>bind.primitives&&Number.isInteger(bind.index)).map(bind=>({bind,baseWeight:bind.weight})));
-  placeAvatar(vrm);
-  springControl=new SpringStrength(vrm.springBoneManager);springControl.setStrength(springStrength,chestSpringStrength);
-  post('springCapabilities',{chestJoints:springControl.chestCount});
-  handRest={};
-  for(const side of ['left','right']){
-   const hand=bone(side+'Hand');if(!hand)continue;
-   const nodes=Object.fromEntries(fingerBones.flat().map(name=>[name,bone(side+name)]));
-   handRest[side]=captureHandRest(hand,nodes,side==='left'?1:-1);
-  }
-  avatarRevealAt=performance.now()+AVATAR_SETTLE_MS;
+  const next=await readAvatar(`https://yuitracking.local/avatar.vrm?v=${version}`,()=>version===loadVersion);
+  if(!next)return;
+  const rig=avatarRig(next);
+  if(hitShown){disposeRig(mainRig);mainRig=rig;shownNeedsThumbnail=true;}
+  else{removeAvatar();wearRig(rig);avatarRevealAt=performance.now()+AVATAR_SETTLE_MS;}
   status('VRMを表示中');
   post('modelLoaded',{requestId});
  }catch(e){if(version===loadVersion){if(vrm||demo)avatarHidden=false;else makeDemo();post('modelFailed',{requestId});post('error',{text:'VRM読み込み失敗：'+e.message});}}
+ finally{if(version===loadVersion){mainLoading=false;syncHit();}}
+}
+function dropHit(){
+ hitLoadVersion++;
+ const wanted=hitWanted;hitWanted=false;
+ // The main avatar is always there to return to, unless it is being replaced right now.
+ if(hitShown){const busy=mainLoading;mainLoading=false;syncHit();mainLoading=busy;}
+ disposeRig(hitRig);hitRig=null;hitWanted=wanted;renderer.renderLists.dispose();
+}
+async function loadHit(requestId){
+ const version=++hitLoadVersion;
+ try{
+  const next=await readAvatar(`https://yuitracking.local/avatar-hit.vrm?v=${version}`,()=>version===hitLoadVersion);
+  if(!next)return;
+  const rig=avatarRig(next);
+  dropHit();hitRig=rig;
+  // Upload its textures and shaders now: draw it once and put the current picture back in the same task.
+  const shown=(vrm?.scene)??demo;
+  if(shown)shown.visible=false;
+  scene.add(next.scene);next.humanoid.update();renderer.render(scene,renderCamera);scene.remove(next.scene);
+  if(shown)shown.visible=true;
+  if(privacy||avatarHidden)renderer.clear();else renderer.render(scene,renderCamera);
+  post('hitLoaded',{requestId});syncHit();
+ }catch(e){if(version===hitLoadVersion){post('hitFailed',{requestId,text:e.message});}}
 }
 let trackingWorker,workerReady,workerBusy=false,trackingGeneration=0;
 let detectionTimer=null;
@@ -680,7 +749,14 @@ host?.addEventListener('message',async e=>{
   case'resetFraming':
    endPan();endOrbit();camera.zoom=1;camera.position.set(0,1.35,3.1);cameraTarget.set(0,1.1,0);camera.lookAt(cameraTarget);camera.updateProjectionMatrix();saveFraming();break;
   case'loadModel':await loadModel(m.requestId);break;
-  case'demo':loadVersion++;makeDemo();break;
+  case'loadHit':await loadHit(m.requestId);break;
+  case'clearHit':dropHit();break;
+  case'hit':hitWanted=m.value===true;syncHit();break;
+  case'demo':
+   loadVersion++;mainLoading=false;
+   if(hitShown){const wanted=hitWanted;hitWanted=false;syncHit();makeDemo();hitWanted=wanted;}else makeDemo();
+   syncHit();
+   break;
   case'settingsCard':post('settingsCard',{dataUrl:drawSettingsCard(document.createElement('canvas'),m.card).toDataURL('image/png')});break;
   case'startTracking':await startTracking(m.deviceId,m.cameraLabel,m.singleNativeCamera);break;
   case'recognitionConfig':

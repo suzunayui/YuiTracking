@@ -182,6 +182,7 @@ public sealed partial class MainWindow : Window
         ShowHandStatus(null);
         InitializePresets();
         InitializeEmotions();
+        InitializeVslots();
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Branding", "YuiTracking.ico"));
         var workArea = Microsoft.UI.Windowing.DisplayArea.GetFromWindowId(AppWindow.Id, Microsoft.UI.Windowing.DisplayAreaFallback.Primary).WorkArea;
         var windowWidth = Math.Min(1800, workArea.Width); var windowHeight = Math.Min(1010, workArea.Height);
@@ -223,7 +224,7 @@ public sealed partial class MainWindow : Window
             if (cameraWatcher?.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted)
                 cameraWatcher.Stop();
         };
-        Closed += (_, _) => { closing = true; calibrationShortcut?.Dispose(); emotionHotkeys?.Dispose(); SaveFraming(); SaveMouthStrength(); SaveSpringStrength(); output?.Dispose(); statusTimer.Stop(); Viewport.Close(); frameStream?.Dispose(); frameBuffer?.Dispose(); };
+        Closed += (_, _) => { closing = true; calibrationShortcut?.Dispose(); emotionHotkeys?.Dispose(); vslotsLink?.Dispose(); SaveFraming(); SaveMouthStrength(); SaveSpringStrength(); output?.Dispose(); statusTimer.Stop(); Viewport.Close(); frameStream?.Dispose(); frameBuffer?.Dispose(); };
     }
     private async Task InitializeRenderer()
     {
@@ -296,6 +297,11 @@ public sealed partial class MainWindow : Window
         var uri = new Uri(e.Request.Uri);
         if (uri.Scheme == "blob" || uri.Scheme == "data") return;
         if (uri.Host != "yuitracking.local") { e.Response = sender.Environment.CreateWebResourceResponse(null,403,"Forbidden",""); return; }
+        if (uri.AbsolutePath == "/avatar-hit.vrm")
+        {
+            e.Response = sender.Environment.CreateWebResourceResponse(hitModelBytes == null ? null : new MemoryStream(hitModelBytes).AsRandomAccessStream(), hitModelBytes == null ? 404 : 200, "OK", "Content-Type: model/gltf-binary\r\nCache-Control: no-store");
+            return;
+        }
         if (uri.AbsolutePath == "/avatar.vrm")
         {
             e.Response = sender.Environment.CreateWebResourceResponse(modelBytes == null ? null : new MemoryStream(modelBytes).AsRandomAccessStream(), modelBytes == null ? 404 : 200, "OK", "Content-Type: model/gltf-binary\r\nCache-Control: no-store"); return;
@@ -447,6 +453,8 @@ public sealed partial class MainWindow : Window
                     else if (defaultSample == "robot") { ModelLabel.Text = "内蔵ロボット"; Send(new { type = "demo" }); SelectSample("robot"); RestoreOutput(); }
                     else if (!string.IsNullOrWhiteSpace(defaultModel)) await LoadModelAsync(defaultModel);
                     else await LoadSampleAsync("Y");
+                    SendHit();
+                    await LoadHitModelAsync();
                     break;
                 case "frameReady":
                     try
@@ -495,6 +503,9 @@ public sealed partial class MainWindow : Window
                     pendingSample = null;
                     RestoreOutput();
                     break;
+                case "hitLoaded": HitModelLoaded(root.GetProperty("requestId").GetInt32(), null); break;
+                case "hitFailed": HitModelLoaded(root.GetProperty("requestId").GetInt32(), root.GetProperty("text").GetString()); break;
+                case "hitShown": App.Log("Hit avatar shown: " + root.GetProperty("value").GetBoolean()); break;
                 case "modelThumbnail":
                     try { SaveVrmThumbnail(root.GetProperty("dataUrl").GetString()); }
                     catch (Exception ex) { App.Log(ex.Message); }
@@ -551,6 +562,13 @@ public sealed partial class MainWindow : Window
         catch (Exception ex) { Report(ex); }
     }
     private void Send(object message) { if (ready) Viewport.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(message)); }
+    private static async Task<byte[]> ReadVrmAsync(string path)
+    {
+        if (!string.Equals(Path.GetExtension(path), ".vrm", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("VRMファイルを指定してください。");
+        if (!File.Exists(path)) throw new FileNotFoundException("設定されたVRMが見つかりません。ファイルを選び直してください。", path);
+        if (new FileInfo(path).Length > 200 * 1024 * 1024) throw new InvalidDataException("VRMは200MB以下にしてください。");
+        return await File.ReadAllBytesAsync(path);
+    }
     private async Task LoadModelAsync(string path, string? sample = null)
     {
         var requestId = ++modelRequestId;
@@ -559,10 +577,7 @@ public sealed partial class MainWindow : Window
         try
         {
             path = Path.GetFullPath(path);
-            if (!string.Equals(Path.GetExtension(path), ".vrm", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("VRMファイルを指定してください。");
-            if (!File.Exists(path)) throw new FileNotFoundException("設定されたVRMが見つかりません。ファイルを選び直してください。", path);
-            if (new FileInfo(path).Length > 200 * 1024 * 1024) throw new InvalidDataException("VRMは200MB以下にしてください。");
-            var bytes = await File.ReadAllBytesAsync(path);
+            var bytes = await ReadVrmAsync(path);
             if (closing || requestId != modelRequestId) return;
             modelBytes = bytes; pendingModelPath = path;
             Send(new { type = "loadModel", requestId });
