@@ -10,11 +10,11 @@ Windows版は [Microsoft Store](https://apps.microsoft.com/detail/9N5SV0WQDD07) 
 
 インストーラー版とMac版の正式な公開版は [Releases](https://github.com/suzunayui/YuiTracking/releases) からダウンロードできます。
 
-2027年1月1日時点の公開版：
+2027年1月2日時点の公開版：
 
 | OS | バージョン | ダウンロード |
 | --- | --- | --- |
-| Windows 11／x64 | 2027.101.1 | [Windows用インストーラー](https://github.com/suzunayui/YuiTracking/releases/download/v2027.101.1/YuiTracking-Setup-2027.101.1-x64.exe) |
+| Windows 11／x64 | 2027.102.1 | [Windows用インストーラー](https://github.com/suzunayui/YuiTracking/releases/download/v2027.102.1/YuiTracking-Setup-2027.102.1-x64.exe) |
 | Mac／Apple Silicon | 2026.1230.1 | [Mac用DMG](https://github.com/suzunayui/YuiTracking/releases/download/v2026.1230.1/YuiTracking-2026.1230.1-arm64.dmg) |
 
 OSごとに更新内容が異なるため、Windows版とMac版のバージョンが違う場合があります。Intel Mac向けの配布ファイルはありません。
